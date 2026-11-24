@@ -8,6 +8,7 @@ let currentRows = [];
 let currentRecords = null;
 let expandedRecordsHeight = 0;
 let saved = false;
+let maxAccessibleDocument = 0;
 
 async function api(url, options = {}) {
     const response = await fetch(url, options);
@@ -387,7 +388,8 @@ async function loadDocument(id) {
 }
 
 function updateNavigation() {
-    document.getElementById("progress").textContent = `${documentId + 1} / ${totalDocuments}`;
+    document.getElementById("document-number").value = documentId;
+    document.getElementById("document-total").textContent = `/ ${totalDocuments - 1}`;
     document.getElementById("previous").disabled = documentId === 0;
 
     const button = document.getElementById("save-next");
@@ -411,16 +413,13 @@ async function saveDocument() {
 
     dirty = false;
     saved = documentId === totalDocuments - 1;
+    maxAccessibleDocument = Math.max(maxAccessibleDocument, Math.min(documentId + 1, totalDocuments - 1));
     updateNavigation();
     return true;
 }
 
 async function navigate(direction) {
-    if (dirty && !confirm("You have unsaved changes. Continue without saving?")) {
-        return;
-    }
-
-    await loadDocument(documentId + direction);
+    await navigateTo(documentId + direction);
 }
 
 document.getElementById("previous").addEventListener("click", () => navigate(-1));
@@ -435,6 +434,27 @@ document.getElementById("save-next").addEventListener("click", async () => {
         alert(error.message);
     }
 });
+document.getElementById("document-number").addEventListener("change", async event => {
+    const input = event.target;
+    const number = Number(input.value);
+
+    if (!Number.isFinite(number)) {
+        input.value = documentId;
+        return;
+    }
+
+    const target = Math.max(0, Math.min(Math.trunc(number), maxAccessibleDocument));
+
+    if (target !== documentId) {
+        try {
+            await navigateTo(target);
+        } catch (error) {
+            alert(error.message);
+        }
+    }
+
+    input.value = documentId;
+});
 
 window.addEventListener("beforeunload", event => {
     if (dirty) {
@@ -443,12 +463,21 @@ window.addEventListener("beforeunload", event => {
     }
 });
 
+async function navigateTo(id) {
+    if (dirty && !confirm("You have unsaved changes. Continue without saving?")) {
+        return;
+    }
+
+    await loadDocument(id);
+}
+
 async function init() {
     try {
         const session = await api("/api/session");
         totalDocuments = session.total;
         RATINGS = session.ratings;
         selectedFields = session.selected_fields;
+        maxAccessibleDocument = session.initial_document;
         await loadDocument(session.initial_document);
     } catch (error) {
         alert(error.message);

@@ -371,3 +371,14 @@ h2 {
         grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     }
 }
+
+.document-progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#document-number {
+    width: 55px;
+    text-align: center;
+}
