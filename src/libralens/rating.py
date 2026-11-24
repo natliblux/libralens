@@ -1,5 +1,4 @@
 import json
-from .run import Run
 from .document import Document
 from pathlib import Path
 from .funcs import compute_scores
@@ -256,15 +255,14 @@ class RatingSession:
         results = json.loads(path.read_text(encoding="utf-8"))
 
         config = json.loads((self.output / "session.json").read_text(encoding="utf-8"))
-        runs = [Run(id=run["id"], method=run["method"]) for run in config["runs"]]
-        human_run = next(run for run in runs if run.method == "human-rating")
+        human_run = next(run for run in config["runs"] if run["method"] == "human-rating")
 
         result = next(result for result in results if result["id"] == document_id)
         info = self._build_info(document, rating.get("fields", {}))
         score = self._document_score(rating)
 
-        result["runs"][human_run.id] = {
-            "method": human_run.method,
+        result["runs"][human_run["id"]] = {
+            "method": human_run["method"],
             "score": score,
             "rating": HUMAN_RATINGS[rating["rating"]],
             "references": {
@@ -276,14 +274,14 @@ class RatingSession:
             "info": info
         }
 
-        _, run_scores = compute_scores(results, runs)
+        _, run_scores = compute_scores(results)
 
         path.write_text(json.dumps(results, indent=4, ensure_ascii=False), encoding="utf-8")
 
         if all_completed:
             create_results_plot(
                 results=results,
-                runs=[run.id for run in runs if run.id in run_scores],
+                runs=list(run_scores),
                 output_path=self.output / "heatmap.png"
             )
 

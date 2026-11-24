@@ -69,6 +69,9 @@ class LibraLens:
 
     def run(self, open_ui: bool = True) -> None:
 
+        if self.output:
+            self._validate_existing_documents()
+
         if self.verbose:
             self._print_info()
 
@@ -87,21 +90,61 @@ class LibraLens:
             for i, result in enumerate(method_results):
                 self.results[i]["runs"][run.id] = {"method": run.method, **result}
 
-        self.document_scores, self.run_scores = compute_scores(self.results, self.runs)
+        if self.output:
+            self._merge_previous_results()
+        self.document_scores, self.run_scores = compute_scores(self.results)
 
         if self.output:
             if self.verbose:
                 print("\npreparing output folder...", flush=True)
+
+            rating_exists = (self.output / "session.json").is_file()
             self._write_output()
             if "human-rating" in self.methods:
-                RatingSession(self.output).create(self.runs, len(self.documents))
+                if not rating_exists:
+                    RatingSession(self.output).create(
+                        [run for run in self.runs if run.method == "human-rating"],
+                        len(self.documents)
+                    )
                 if open_ui:
                     self.rate(self.output)
 
         if self.verbose:
             self._print_results()
 
-        return self.results
+    def _validate_existing_documents(self) -> None:
+
+        results_path = self.output / "results.json"
+        if not results_path.is_file():
+            return
+
+        with results_path.open(encoding="utf-8") as file:
+            previous = json.load(file)
+        if len(previous) != len(self.documents):
+            raise ValueError("document count differs from existing output")
+
+        width = len(str(len(self.documents) - 1))
+        for i, document in enumerate(self.documents):
+            path = self.output / "documents" / f"{i:0{width}d}" / "eval.xml"
+            if not path.is_file() or path.read_text(encoding="utf-8") != record_to_xml(document.eval):
+                raise ValueError(f"document {i} differs from existing output")
+
+    def _merge_previous_results(self) -> None:
+
+        results_path = self.output / "results.json"
+
+        if not results_path.is_file():
+            return
+
+        with results_path.open(encoding="utf-8") as file:
+            previous = json.load(file)
+
+        for old, new in zip(previous, self.results):
+            if old["id"] != new["id"]:
+                raise ValueError("document IDs differ from existing output")
+            old["runs"].update(new["runs"])
+
+        self.results = previous
 
     def _format_fields(self, fields) -> str:
 
@@ -155,9 +198,7 @@ class LibraLens:
 
     def _write_output(self) -> None:
 
-        if self.output.exists():
-            shutil.rmtree(self.output)
-        self.output.mkdir(parents=True)
+        self.output.mkdir(parents=True, exist_ok=True)
         documents_dir = self.output / "documents"
         documents_dir.mkdir(exist_ok=True)
 
@@ -168,7 +209,7 @@ class LibraLens:
             json.dump(self.results, file, indent=4, ensure_ascii=False)
 
         # plot
-        completed_runs = [run.id for run in self.runs if run.id in self.run_scores]
+        completed_runs = list(self.run_scores)
         create_results_plot(results=self.results, runs=completed_runs, output_path=self.output / "heatmap.png")
 
         # document data
@@ -176,9 +217,11 @@ class LibraLens:
         for i, document in enumerate(self.documents):
 
             document_dir = documents_dir / f"{i:0{width}d}"
-            document_dir.mkdir()
+            document_dir.mkdir(exist_ok=True)
 
-            (document_dir / "eval.xml").write_text(record_to_xml(document.eval), encoding="utf-8")
+            eval_path = document_dir / "eval.xml"
+            if not eval_path.exists():
+                eval_path.write_text(record_to_xml(document.eval), encoding="utf-8")
             if document.gold is not None:
                 (document_dir / "gold.xml").write_text(record_to_xml(document.gold), encoding="utf-8")
             if document.platinum is not None:
@@ -187,7 +230,7 @@ class LibraLens:
                 (document_dir / "text.txt").write_text(document.text, encoding="utf-8")
             if document.pdf is not None:
                 images_dir = document_dir / "images"
-                images_dir.mkdir()
+                images_dir.mkdir(exist_ok=True)
                 extract_pdf_images(document.pdf, images_dir)
 
     def _validate_output(self) -> None:
@@ -197,9 +240,6 @@ class LibraLens:
 
         if self.output.exists() and not self.output.is_dir():
             raise ValueError(f"output path is not a directory: {self.output}")
-
-        if self.output.exists():
-            raise ValueError(f"the following output directory cannot be overwritten: {self.output}")
 
     def _validate_requirements(self) -> None:
 

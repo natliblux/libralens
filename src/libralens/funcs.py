@@ -6,29 +6,26 @@ from pathlib import Path
 from pathlib import Path
 import fitz
 from .constants import PDF_N_PAGES, PDF_LARGE_IMG_DIM, PDF_IMAGE_SCALE
-from .run import Run
 
-def compute_scores(results: list, runs: list[Run]) -> tuple:
+def compute_scores(results: list) -> tuple:
 
-    # per-document scores
     document_scores = {}
 
     for result in results:
-        scores = [result["runs"][run.id]["score"] for run in runs if run.id in result["runs"] and result["runs"][run.id]["score"] is not None]
-
+        scores = [run["score"] for run in result["runs"].values() if run.get("score") is not None]
         document_score = sum(scores) / len(scores) if scores else None
-
         result["score"] = document_score
         document_scores[result["id"]] = document_score
 
-    # per-run scores
     run_scores = {}
 
-    for run in runs:
-        scores = [result["runs"][run.id]["score"] for result in results if run.id in result["runs"] and result["runs"][run.id]["score"] is not None]
+    run_ids = dict.fromkeys(run_id for result in results for run_id in result["runs"])
+
+    for run_id in run_ids:
+        scores = [result["runs"][run_id]["score"] for result in results if run_id in result["runs"] and result["runs"][run_id].get("score") is not None]
 
         if scores:
-            run_scores[run.id] = sum(scores) / len(scores)
+            run_scores[run_id] = sum(scores) / len(scores)
 
     return document_scores, run_scores
 
