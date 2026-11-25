@@ -3,7 +3,6 @@ import importlib
 from .scores import Scores
 from .ui import launch
 from .run import Run
-import shutil
 from .funcs import record_to_xml, extract_pdf_images, compute_scores
 import json
 from .constants import FIELD_GROUPS, HUMAN_RATING_PORT
@@ -210,7 +209,7 @@ class LibraLens:
 
         # plot
         completed_runs = list(self.run_scores)
-        create_results_plot(results=self.results, runs=completed_runs, output_path=self.output / "heatmap.png")
+        create_results_plot(results=self.results, runs=completed_runs, output_path=self.output / "results.png")
 
         # document data
         width = len(str(len(self.documents) - 1))
@@ -228,10 +227,11 @@ class LibraLens:
                 (document_dir / "platinum.xml").write_text(record_to_xml(document.platinum), encoding="utf-8")
             if document.text is not None:
                 (document_dir / "text.txt").write_text(document.text, encoding="utf-8")
-            if document.pdf is not None:
+            if document.pdf:
                 images_dir = document_dir / "images"
-                images_dir.mkdir(exist_ok=True)
-                extract_pdf_images(document.pdf, images_dir)
+                if not images_dir.exists():
+                    images_dir.mkdir()
+                    extract_pdf_images(document.pdf, images_dir)
 
     def _validate_output(self) -> None:
 
