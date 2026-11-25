@@ -282,7 +282,7 @@ class RatingSession:
             create_results_plot(
                 results=results,
                 runs=list(run_scores),
-                output_path=self.output / "heatmap.png"
+                output_path=self.output / "results.png"
             )
 
     def _align_eval_fields(self, document: Document) -> list[dict]:
