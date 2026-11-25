@@ -187,7 +187,7 @@ All CLI options for `run`:
 | `--pdf` | Provides source PDF files |
 | `--output` | Defines the output directory |
 
-The `run` subcommand can be omitted. Run `libralens --help` for the complete command-line reference.
+Evaluation runs can be executed incrementally using the same output directory, provided that the evaluation records remain unchanged. New runs are added to the existing output directory, while repeated runs overwrite their previous results. The `run` subcommand can be omitted (LibraLens defaults to `run`). Use `libralens --help` for the complete command-line reference.
 
 Alternatively, using Python:
 
@@ -346,15 +346,28 @@ Methods requiring a reference can use gold, platinum, or both. When both are sup
 The currently implemented checks are:
 
 - `008.00-05`: a valid six-digit date
-- `008.35-37`: a valid language code
+- `008.35-37`: a valid [language code](src/libralens/data/language_codes.json)
 - `020.a`: a valid ISBN-10 or ISBN-13, including its checksum
-- `041.a`: valid language codes
-- `.4` in person and corporate name fields: valid relator codes
+- `041.a`: valid [language codes](src/libralens/data/language_codes.json)
+- `.4` in person and corporate name fields: valid [relator codes](src/libralens/data/relator_codes.json)
 
-Each checked value is classified as valid or invalid:
+Each checked value is classified as valid (`1.0`) or invalid (`0.0`). Example:
 
-```text
-method score = valid checks / all checks
+```json
+"valid": [
+    {
+        "field": "008",
+        "subfield": "35-37",
+        "value": "ger"
+    }
+],
+"invalid": [
+    {
+        "field": "110",
+        "subfield": "4",
+        "value": "author"
+    }
+]
 ```
 
 **Requires:** no additional document components
@@ -375,21 +388,43 @@ method score = valid checks / all checks
 
 ### Method: Text Match
 
-`text-match` matches strings from the eval record against the source document's plain text.
-
-Before matching, both MARC values and source text undergo Unicode NFKC normalization, lowercasing, and whitespace normalization. Some MARC values generate alternative representations:
-
-- `020.a`: original ISBN, a compact version without spaces or hyphens, and a version with spaces instead of hyphens
-- `100/700`: `.a` and `.b` combined into a person name, with variants for ordering and punctuation
-- `110/710`: `.a` and `.b` combined into a corporate name
-- `245`: title, subtitle, and statement of responsibility matched separately
-- `264`: places, publishers, and dates matched separately
-- `490.a`: matched separately
-
-A logical value counts as matched if **any** generated variant appears in the text. For example, `Doe John`, `Doe, John`, `John Doe`, and `John, Doe` represent one logical person-name value.
+`text-match` matches strings from the eval record against the source document's plain text. Before matching, both eval record and source text undergo Unicode NFKC normalization, lowercasing, and whitespace normalization. Example:
 
 ```text
-method score = matched values / all checked values
+Luxembourg
+Administration  de la Nature et des Forêts
+```
+is normalized to:
+```text
+luxembourg administration de la nature et des forêts
+```
+Some subfields are matched using multiple variants:
+
+- `020.a`: original ISBN, a compact version without spaces or hyphens, and a version with spaces instead of hyphens.
+- `100/700`: `.a` and `.b` are combined into a person name, with the following variants for ordering and punctuation: (`doe john`, `doe, john`, `john doe`, and `john, doe`).
+- `110/710`: corporate name that is a space-separated concatenation of `.a` and `.b`.
+- `245`: title (`.a`), subtitle (`.b`), and the additional title (`.d`) are matched separately.
+- `264`: places (`.a`), publishers (`.b`), and dates (`.c`) are matched separately.
+- `490.a`: is matched separately.
+
+A value counts as matched (`1.0`) if any variant appears at least once in the plain text and is considered unmatched (`0.0`) otherwise. Example:
+
+```json
+"matched": [
+    {
+        "field": "020",
+        "subfields": ["a"],
+        "value": "9782919947430",
+        "matched_variant": "978-2-9199474-3-0"
+    }
+],
+"unmatched": [
+    {
+        "field": "110",
+        "subfields": ["a", "b"],
+        "value": "Luxembourg\nAdministration  de la nature et des forêts"
+    }
+]
 ```
 
 **Requires:** plain text
@@ -411,13 +446,27 @@ method score = matched values / all checked values
 
 ### Method: Entity Coverage
 
-`entity-coverage` measures how well the name fields represent persons and corporate bodies mentioned in the statement of responsibility (`245.c`). An LLM identifies distinct entities in that statement and compares them with names from `100/700` and `110/710`. Subfields `.a` and `.b` are considered together when comparing names, allowing variations in punctuation, abbreviations, initials, spelling, and ordering.
+`entity-coverage` measures how well the name fields represent persons and corporate bodies mentioned in the statement of responsibility (`245.c`). An LLM identifies distinct entities in that statement and compares them with names from `100/700` and `110/710`. Subfields `.a` and `.b` are always considered together when comparing the names. The LLM allows variations in punctuation, abbreviations, initials, spelling, and ordering.
 
-```text
-method score = matched entities / identified entities in 245.c
+Example for the following statement of responsability:  
+`[éd.:] Conseil scientifique - Domaine de la Santé ; [réd.: Angelina Ganieva]`:
+
+```json
+"person": [
+    {
+        "name": "Angeline Ganieva",
+        "matched": true
+    }
+],
+"corporate": [
+    {
+        "name": "Conseil scientifique - Domaine de la Santé",
+        "matched": false
+    }
+]
 ```
 
-Each identified entity contributes equally. Extra entities in the name fields do not reduce the score. If no relevant entities are identified, the score is `None`.
+The score measures the proportion of persons and corporate bodies identified in the statement of responsibility that are represented in the `100/110/700/710` fields (`0.5` for the example). Each identified entity contributes equally to the overall method-score, no-matter the distribution between person/corporate. Extra entities in the `100/110/700/710` fields do not reduce the score. If no relevant entities are identified within `245.c`, the score is `None`.
 
 **Requires:** [LLM](#llm-configuration)
 
@@ -434,16 +483,26 @@ Each identified entity contributes equally. Extra entities in the name fields do
 
 ### Method: Semantic Recall
 
-`semantic-recall` uses an LLM to check whether the eval record preserves the **important words and concepts** from a gold or platinum reference. Synonyms and equivalent expressions count as matches; differences in articles, prepositions, punctuation, capitalization, and other unimportant wording are ignored.
+`semantic-recall` uses an LLM to check whether the eval record preserves the **important words and concepts** from a gold or platinum reference. Synonyms and equivalent expressions count as matches, differences in articles, prepositions, punctuation, capitalization, and other unimportant wording are ignored.
 
-This is a **directional, binary** comparison: extra information in the eval record is not penalized. Unlike the fuzzy comparison methods below, it does not award partial similarity scores for individual comparisons.
+This is a **directional, binary** comparison: either no important reference concepts are missing (`1.0`), or at least one important reference concept is missing (`0.0`). Unlike the [fuzzy comparison methods](#methods-fuzzy-comparisons), it does not award partial similarity scores for individual comparisons. Extra information in the eval record is not penalized. Example:
 
-```text
-1.0 = no important reference concepts are missing
-0.0 = at least one important reference concept is missing
+```json
+{
+    "eval_field": "245",
+    "reference_field": "245",
+    "sub_fields": ["a"],
+    "eval_text": "A guide to French, Italian and Japanese cuisine",
+    "reference_text": "A guide to French, Italian, Spanish and Greek cuisine",
+    "missing": [
+        "Spanish",
+        "Greek"
+    ],
+    "score": 0.0
+},
 ```
 
-The method score combines applicable comparisons; missing or unmatched values are not automatically treated as zero-score string comparisons.
+The overall method score combines applicable comparisons; missing or unmatched values are not automatically treated as zero-score string comparisons.
 
 **Requires:** gold or platinum and an [LLM](#llm-configuration)
 
@@ -470,8 +529,30 @@ Only values for which a comparison can be established contribute to the score. M
 
 For person and corporate names, `.a` and `.b` are combined before comparison (for example, `710 $a Example Organization $b Research Department` becomes `Example Organization Research Department`). In `245`, selected subfields are compared individually; when both `.a` and `.b` are selected, their combined title is also compared. `490.a` is compared individually. In `264`, `.a`, `.b`, and `.c` are compared within corresponding mapped occurrences.
 
-```text
-method score = sum of applicable comparison scores / number of applicable comparisons
+Example for `common-substring`:
+
+```json
+{
+    "eval_field": "264",
+    "reference_field": "264",
+    "sub_fields": ["a"],
+    "eval_text": "Luxembourg",
+    "reference_text": "[Luxembourg]",
+    "score": 0.909
+}
+```
+
+Example for `edit-distance`:
+
+```json
+{
+    "eval_field": "264",
+    "reference_field": "264",
+    "sub_fields": ["a"],
+    "eval_text": "Luxembourg",
+    "reference_text": "Luxemburg",
+    "score": 0.947
+}
 ```
 
 **Requires:** gold or platinum
@@ -492,14 +573,22 @@ method score = sum of applicable comparison scores / number of applicable compar
 
 ### Method: Exact Match
 
-`exact-match` compares corresponding individual subfield values and indicators using strict string equality, without normalization. Differences in capitalization, whitespace, or punctuation result in a score of `0.0`. Unlike the fuzzy methods, it does not concatenate subfields.
+`exact-match` compares corresponding individual subfield values and indicators using strict string equality, without normalization. Differences in capitalization, whitespace, or punctuation result in a score of `0.0`. If every character matches, the score equals `1.0`. Unlike the fuzzy comparison methods, it does not concatenate subfields.
 
 Only values for which a comparison can be established contribute; missing, extra, or unmatched values are omitted rather than assigned `0.0`.
 
-```text
-method score = sum of applicable comparison scores / number of applicable comparisons
-```
+Example:
 
+```json
+{
+    "eval_field": "264",
+    "reference_field": "264",
+    "sub_fields": ["a"],
+    "eval_text": "Luxembourg",
+    "reference_text": "Luxemburg",
+    "score": 0.0
+}
+```
 **Requires:** gold or platinum
 
 **Supports:**
@@ -527,10 +616,25 @@ method score = sum of applicable comparison scores / number of applicable compar
 Values found in both records are **true positives** (TP); values only in eval are **false positives** (FP); and values only in the reference are **false negatives** (FN).
 
 ```text
-precision = TP / (TP + FP)
-recall    = TP / (TP + FN)
-F1        = 2 × TP / (2 × TP + FP + FN)
+Precision = TP / (TP + FP)
+Recall    = TP / (TP + FN)
+F1        = 2 × Precision × Recall / (Precision + Recall)
 ```
+
+Example for `f1-score`:
+```json
+{
+    "fields": ["110", "710"],
+    "sub_fields": ["4"],
+    "eval": ["aut", "edt"],
+    "reference": ["aut", "bkd", "isb"],
+    "true_positives": ["aut"],
+    "false_positives": ["edt"],
+    "false_negatives": ["bkd","isb"],
+    "score": 0.4
+}
+```
+
 
 Only selected fields and subfields participate. Comparisons with no values on either side are omitted. Precision is omitted when eval has no values, and recall is omitted when the reference has no values, because the respective denominator is zero. The method score is the mean of applicable comparisons.
 
@@ -550,24 +654,25 @@ Only selected fields and subfields participate. Comparisons with no values on ei
 
 ### Method: Subfield Cardinality
 
-`subfield-cardinality` checks whether the eval and reference records contain the same **number** of selected subfield occurrences, including virtual `008` subfields. Content is not compared.
-
-For each count comparison, the score is the smaller count divided by the larger. Two zero counts score `1.0` because absence on both sides agrees.
+`subfield-cardinality` checks whether the eval and reference records contain the same **number** of subfield occurrences. The content itself is not compared. For each count comparison, the score is the smaller count divided by the larger. Two zero counts score `1.0` because absence on both sides agrees.
 
 #### Standard fields
 
-For fields other than `100`, `110`, `264`, `700`, and `710`, selected subfields are counted across the entire record:
+For fields other than `100`, `110`, `264`, `700`, and `710`, subfields are counted across the entire record. For example for `041.a`:
 
-```text
-Eval:      041 $a ltz $a fre
-Reference: 041 $a ltz
-
-041.a: 2 vs 1 → 0.5
+```json
+{
+    "eval_values": ["ltz", "fre"],
+    "reference_values": ["ltz"],
+    "eval_count": 2,
+    "reference_count": 1,
+    "score": 0.5
+}
 ```
 
 #### Mapped fields
 
-For person, corporate, and `264` fields, counts are compared within mapped occurrence pairs. Mapped pairs contribute even when the selected subfield is absent on both sides. Unmatched occurrences contribute only if they contain the selected subfield.
+For person, corporate, and `264` fields, counts are compared within mapped occurrence pairs. Mapped pairs contribute even when the selected subfield is absent on both sides. Unmatched occurrences contribute only if they contain the selected subfield. Example for `100/700.0`:
 
 ```text
 Eval:
@@ -588,14 +693,6 @@ score = (1.0 + 0.0 + 0.0) / 3 = 0.333
 ```
 
 For `.d`, Alice and Bob each score `1.0` (`0 vs 0`), while unmatched Charlie is ignored because it has no `.d`. If neither record has occurrences of a selected field, its cardinality is considered correct.
-
-#### Aggregation
-
-Each selected field or subfield produces a score. For mapped fields, the subfield score is the mean across applicable mapped and unmatched occurrences; the method score is the mean across selected field/subfield scores.
-
-```text
-subfield score = sum of occurrence comparison scores / number of occurrence comparisons
-```
 
 **Requires:** gold or platinum
 
@@ -619,16 +716,21 @@ subfield score = sum of occurrence comparison scores / number of occurrence comp
 
 ### Method: Subfield Presence
 
-`subfield-presence` checks whether each selected subfield present in a gold or platinum reference is also present in the eval record. It measures **presence, not the number or content of values**.
+`subfield-presence` checks whether a subfield, that is present in a gold or platinum reference record, is also present in the eval record. It measures **presence, not the cardinality or the content of the values**.
 
-For each applicable comparison:
+For each applicable comparison, the score equals `0.0` if the reference subfield is present but is is missing in the eval record. In all other cases the score equals `1.0`. Example:
 
-```text
-1.0 = the reference subfield is absent, or it is also present in eval
-0.0 = the reference subfield is present but missing in eval
+```json
+{
+    "field": "020",
+    "subfield": "a",
+    "eval_present": false,
+    "reference_present": false,
+    "score": 1.0
+}
 ```
 
-Person (`100/700`) and corporate (`110/710`) fields are treated as groups, so corresponding subfields can be found across either tag within a group. Extra subfields in eval are not penalized. The method score is the mean of applicable presence comparisons.
+Since person (`100/700`) and corporate (`110/710`) fields are treated as groups, corresponding subfields can be found across either tag within a group. Extra subfields in eval are not penalized. The method score is the mean of applicable presence comparisons.
 
 **Requires:** gold or platinum
 
