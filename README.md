@@ -573,7 +573,7 @@ Example for `edit-distance`:
 
 ### Method: Exact Match
 
-`exact-match` compares corresponding individual subfield values and indicators using strict string equality, without normalization. Differences in capitalization, whitespace, or punctuation result in a score of `0.0`. If every character matches, the score equals `1.0`. Unlike the fuzzy comparison methods, it does not concatenate subfields.
+`exact-match` compares corresponding individual subfield values and indicators using strict string equality, without normalization. Differences in capitalization, whitespace, or punctuation result in a score of `0.0`. If every character matches, the score equals `1.0`. An exception is made for ISBNs (`020.a`), for which differences in hyphenation and spacing are ignored. Unlike the fuzzy comparison methods, it does not concatenate subfields.
 
 Only values for which a comparison can be established contribute; missing, extra, or unmatched values are omitted rather than assigned `0.0`.
 
@@ -581,12 +581,12 @@ Example:
 
 ```json
 {
-    "eval_field": "264",
-    "reference_field": "264",
+    "eval_field": "020",
+    "reference_field": "020",
     "sub_fields": ["a"],
-    "eval_text": "Luxembourg",
-    "reference_text": "Luxemburg",
-    "score": 0.0
+    "eval_text": "978-0-306-40615-7",
+    "reference_text": "9780306406157",
+    "score": 1.0
 }
 ```
 **Requires:** gold or platinum
