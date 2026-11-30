@@ -6,4 +6,6 @@ build/
 tests/
 .venv/
 .env
-test_library.py
+helper/
+output/
+data/
