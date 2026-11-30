@@ -7,7 +7,7 @@ def load_codes(filename: str) -> set[str]:
         return set(json.load(file))
 
 RELEVANT_FIELDS = {
-    "008": ("00-05", "35-37"),
+    "008": ("00-05", "07-10", "35-37"),
     "020": ("a",),
     "041": ("a",),
     "100": ("a", "b", "d", "0", "e", "4"),

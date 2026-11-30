@@ -376,7 +376,7 @@ Each checked value is classified as valid (`1.0`) or invalid (`0.0`). Example:
 
 | Field | Subfields |
 |---|---|
-| `008` | `.00-05` `.35-37` |
+| `008` | `.00-05` `.07-10` `.35-37` |
 | `020` | `.a` |
 | `041` | `.a` |
 | `100` | `.4` |
@@ -595,7 +595,7 @@ Example:
 
 | Field | Subfields |
 |---|---|
-| `008` | `.00-05` `.35-37` |
+| `008` | `.00-05` `.07-10` `.35-37` |
 | `020` | `.ind1` `.ind2` `.a` |
 | `041` | `.ind1` `.ind2` |
 | `100` | `.ind1` `.ind2` `.d` `.0` `.e` `.4` |
@@ -700,7 +700,7 @@ For `.d`, Alice and Bob each score `1.0` (`0 vs 0`), while unmatched Charlie is 
 
 | Field | Subfields |
 |---|---|
-| `008` | `.00-05` `.35-37` |
+| `008` | `.00-05` `.07-10` `.35-37` |
 | `020` | `.a` |
 | `041` | `.a` |
 | `100` | `.a` `.b` `.d` `.0` `.e` `.4` |
@@ -738,7 +738,7 @@ Since person (`100/700`) and corporate (`110/710`) fields are treated as groups,
 
 | Field | Subfields |
 |---|---|
-| `008` | `.00-05` `.35-37` |
+| `008` | `.00-05` `.07-10` `.35-37` |
 | `020` | `.a` |
 | `041` | `.a` |
 | `100` | `.a` `.b` `.d` `.0` `.e` `.4` |
@@ -805,7 +805,7 @@ Completed ratings are saved in the output directory and incorporated into `resul
 
 | Field | Subfields |
 |---|---|
-| `008` | `.00-05` `.35-37` |
+| `008` | `.00-05` `.07-10` `.35-37` |
 | `020` | `.a` |
 | `041` | `.a` |
 | `100` | `.a` `.b` `.d` `.0` `.e` `.4` |
@@ -899,7 +899,7 @@ Aggregating all methods, LibraLens currently supports the following MARC 21 fiel
 
 | Field | Subfield(s) | Supported methods |
 |---|---|---|
-| `008` | `.00-05` `.35-37` | [`field-validity`](#method-field-validity) [`exact-match`](#method-exact-match) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
+| `008` | `.00-05` `.07-10` `.35-37` | [`field-validity`](#method-field-validity) [`exact-match`](#method-exact-match) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `020` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
 | `020` | `.a` | [`field-validity`](#method-field-validity) [`text-match`](#method-text-match) [`exact-match`](#method-exact-match) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `041` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |

@@ -7,7 +7,7 @@ class ExactMatchMethod(ValueComparisonMethod):
     combine_subfields = False
 
     supported_fields = {
-        "008": ("00-05", "35-37"),
+        "008": ("00-05", "07-10", "35-37"),
         "020": ("ind1", "ind2", "a"),
         "041": ("ind1", "ind2"),
         "100": ("ind1", "ind2", "d", "0", "e", "4"),

@@ -8,7 +8,7 @@ class FieldValidityMethod(BaseMethod):
     name = "field-validity"
 
     supported_fields = {
-        "008": ("00-05", "35-37"),
+        "008": ("00-05", "07-10", "35-37"),
         "020": ("a",),
         "041": ("a",),
         "100": ("4",),
@@ -100,6 +100,8 @@ class FieldValidityMethod(BaseMethod):
                 }
                 if code == "00-05":
                     is_valid = self.is_valid_008_date(value)
+                elif code == "07-10":
+                    is_valid = self.is_valid_008_year(value)
                 elif code == "35-37":
                     is_valid = value in MARC_LANGUAGE_CODES
                 else:
@@ -179,7 +181,12 @@ class FieldValidityMethod(BaseMethod):
             datetime.strptime(value, "%y%m%d")
             return True
         except ValueError:
-            return False
+            return 
+
+    @staticmethod
+    def is_valid_008_year(value: str) -> bool:
+
+        return len(value) == 4 and bool(re.fullmatch(r"[0-9]*u*", value))
 
     @staticmethod
     def build_field_scores(valid: list[dict], invalid: list[dict]) -> dict:
