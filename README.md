@@ -346,6 +346,7 @@ Methods requiring a reference can use gold, platinum, or both. When both are sup
 The currently implemented checks are:
 
 - `008.00-05`: a valid six-digit date
+- `008.07-10`: a valid 4-digit year, also allowing one to four trailing `u` characters (e.g. `199u`, `uuuu`)
 - `008.35-37`: a valid [language code](src/libralens/data/language_codes.json)
 - `020.a`: a valid ISBN-10 or ISBN-13, including its checksum
 - `041.a`: valid [language codes](src/libralens/data/language_codes.json)
