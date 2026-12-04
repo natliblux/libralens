@@ -50,6 +50,11 @@ HUMAN_RATINGS = {
     "bad": 0.0
 }
 
+HUMAN_DOCUMENT_RATINGS = {
+    **HUMAN_RATINGS,
+    "zero": 0.0
+}
+
 MARC_LANGUAGE_CODES = load_codes("language_codes.json")
 MARC_RELATOR_CODES = load_codes("relator_codes.json")
 

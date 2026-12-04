@@ -51,10 +51,10 @@ function isRatingComplete() {
     return true;
 }
 
-function ratingGroup(name, value, onChange, className = "") {
+function ratingGroup(name, value, onChange, className = "", options = RATINGS) {
     const group = element("div", `rating-group ${className}`);
 
-    for (const rating of RATINGS) {
+    for (const rating of options) {
         const label = document.createElement("label");
         const input = document.createElement("input");
 
@@ -69,7 +69,8 @@ function ratingGroup(name, value, onChange, className = "") {
             updateNavigation();
         });
 
-        label.append(input, document.createTextNode(rating.charAt(0).toUpperCase() + rating.slice(1)));
+        const text = rating === "zero" ? "Zero" : rating.charAt(0).toUpperCase() + rating.slice(1);
+        label.append(input, document.createTextNode(text));
         group.append(label);
     }
 
@@ -363,7 +364,7 @@ function renderDocument(data) {
     ratingContainer.append(ratingGroup("document-rating", rating.rating, value => {
         rating.rating = value;
         updateNavigation();
-    }));
+    }, "", [...RATINGS, "zero"]));
 
     currentRecords = data.records;
 

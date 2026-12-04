@@ -4,7 +4,7 @@ from pathlib import Path
 from .funcs import compute_scores
 from .plot import create_results_plot
 from .record import Record
-from .constants import HUMAN_RATINGS, FIELD_GROUPS, GROUPED_FIELDS
+from .constants import HUMAN_RATINGS, HUMAN_DOCUMENT_RATINGS, FIELD_GROUPS, GROUPED_FIELDS
 from .enums import InputFormat
 
 class RatingSession:
@@ -149,7 +149,7 @@ class RatingSession:
 
     def _is_complete(self, document: Document, rating: dict) -> bool:
 
-        if rating.get("rating") not in HUMAN_RATINGS:
+        if rating.get("rating") not in HUMAN_DOCUMENT_RATINGS:
             return False
 
         selected = self._get_selected_fields()
@@ -241,6 +241,9 @@ class RatingSession:
 
     def _document_score(self, rating: dict) -> float:
 
+        if rating["rating"] == "zero":
+            return 0.0
+
         document_rating = HUMAN_RATINGS[rating["rating"]]
         fields = [self._field_score(field) for field in rating.get("fields", {}).values()]
 
@@ -264,7 +267,7 @@ class RatingSession:
         result["runs"][human_run["id"]] = {
             "method": human_run["method"],
             "score": score,
-            "rating": HUMAN_RATINGS[rating["rating"]],
+            "rating": HUMAN_DOCUMENT_RATINGS[rating["rating"]],
             "references": {
                 "none": {
                     "score": score,

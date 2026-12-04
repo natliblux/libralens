@@ -772,6 +772,9 @@ All applicable ratings are required to complete a document. Ratings are converte
 | Good | `0.66` |
 | OK | `0.33` |
 | Bad | `0.0` |
+| Zero (document only) | `0.0` |
+
+The **Zero** option is available exclusively at the document level and forces the overall document score to `0.0`, regardless of individual field and subfield ratings. All applicable ratings remain mandatory.
 
 #### Aggregation
 
@@ -782,7 +785,7 @@ field score    = (field rating + mean of subfield ratings) / 2
 document score = (document rating + mean of field scores) / 2
 ```
 
-Repeated field occurrences contribute independently and equally. The resulting document score contributes as a run score alongside automated methods.
+If the document-level rating is **Zero**, the document score is overridden with `0.0`. Individual field and subfield scores remain unaffected. Repeated field occurrences contribute independently and equally. The resulting document score contributes as a run score alongside automated methods.
 
 #### Rating Sessions
 
