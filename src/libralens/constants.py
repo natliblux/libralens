@@ -60,6 +60,11 @@ MARC_RELATOR_CODES = load_codes("relator_codes.json")
 
 PLOT_RESOLUTION = 10
 
+INDICATORS_264 = ("0", "1", "2", "3", "4")
+FIELDS_264 = {"264"} | {f"264-{indicator}" for indicator in INDICATORS_264}
+EVALUATION_MAPPING_GROUPS = FIELD_GROUPS + [{tag} for tag in sorted(FIELDS_264)]
+EVALUATION_MAPPED_FIELDS = set().union(*EVALUATION_MAPPING_GROUPS)
+
 SEMANTIC_RECALL_SYSTEM_PROMPT = """
 Identify important words or concepts from Text A that are missing from Text B.
 Ignore articles, prepositions, conjunctions, punctuation, capitalization, and other unimportant words.

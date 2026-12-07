@@ -1,6 +1,6 @@
 from .base import BaseMethod
 from ..funcs import normalize_text
-from ..constants import FIELD_GROUPS
+from ..constants import FIELD_GROUPS, FIELDS_264
 
 class TextMatchMethod(BaseMethod):
 
@@ -67,31 +67,34 @@ class TextMatchMethod(BaseMethod):
 
         # publication
         if "264" in fields:
-            if "a" in fields["264"]:
-                for location in doc.eval.locations_confident:
-                    terms.append({
-                        "field": "264",
-                        "subfields": ["a"],
-                        "value": location,
-                        "variants": [location],
-                    })
+            for field in doc.eval_evaluation.fields:
 
-            if "b" in fields["264"]:
-                for publisher in doc.eval.publishers:
-                    terms.append({
-                        "field": "264",
-                        "subfields": ["b"],
-                        "value": publisher,
-                        "variants": [publisher],
-                    })
+                tag = field["tag"]
 
-            if "c" in fields["264"]:
-                for year in doc.eval.years_confident:
+                if tag not in FIELDS_264:
+                    continue
+
+                for code in ("a", "b", "c"):
+
+                    if code not in fields["264"]:
+                        continue
+
+                    value = next((s["value"] for s in field["subfields"] if s["code"] == code), None)
+
+                    if not value:
+                        continue
+
+                    if code in {"a", "c"} and value.endswith("]"):
+                        continue
+
+                    if code == "c" and value.endswith("?"):
+                        continue
+
                     terms.append({
-                        "field": "264",
-                        "subfields": ["c"],
-                        "value": year,
-                        "variants": [year],
+                        "field": tag,
+                        "subfields": [code],
+                        "value": value,
+                        "variants": [value],
                     })
 
         # person names

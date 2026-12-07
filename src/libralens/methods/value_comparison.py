@@ -1,7 +1,7 @@
 from abc import abstractmethod
-from ..constants import FIELD_GROUPS, GROUPED_FIELDS
 from .base import BaseMethod
-from ..funcs import join_subfields
+from ..constants import FIELD_GROUPS, GROUPED_FIELDS, FIELDS_264
+from ..funcs import join_subfields, expand_evaluation_fields
 
 class ValueComparisonMethod(BaseMethod):
 
@@ -14,13 +14,18 @@ class ValueComparisonMethod(BaseMethod):
         info = {}
         references = {}
 
-        sources = [(doc.gold, doc.eval_to_gold_mapping, "gold"), (doc.platinum, doc.eval_to_platinum_mapping, "platinum")]
+        sources = [
+            (doc.gold_evaluation, doc.eval_to_gold_mapping, "gold"),
+            (doc.platinum_evaluation, doc.eval_to_platinum_mapping, "platinum")
+        ]
 
         for reference, mapping, name in sources:
             if reference is None:
                 continue
 
-            result = self.compare_records(doc.eval, reference, mapping, fields, llm)
+            evaluation_fields = expand_evaluation_fields(fields, doc.eval_evaluation, reference)
+
+            result = self.compare_records(doc.eval_evaluation, reference, mapping, evaluation_fields, llm)
 
             if result["score"] is not None:
                 scores.append(result["score"])
@@ -46,7 +51,7 @@ class ValueComparisonMethod(BaseMethod):
             if tag in GROUPED_FIELDS:
                 continue
 
-            if tag == "264":
+            if tag in FIELDS_264:
                 self.compare_mapped_fields(eval_record, reference_record, mapping, {tag}, sub_fields, comparisons, llm)
             else:
                 self.compare_standard_field(eval_record, reference_record, tag, sub_fields, comparisons, llm)
@@ -93,7 +98,10 @@ class ValueComparisonMethod(BaseMethod):
 
             reference_field = reference_record.fields[mapping[eval_id]]
 
-            if reference_field["tag"] not in tags:
+            if tag in FIELDS_264:
+                if reference_field["tag"] not in FIELDS_264:
+                    continue
+            elif reference_field["tag"] not in tags:
                 continue
 
             if tag in GROUPED_FIELDS:

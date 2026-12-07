@@ -4,7 +4,7 @@ from pathlib import Path
 from .funcs import compute_scores
 from .plot import create_results_plot
 from .record import Record
-from .constants import HUMAN_RATINGS, HUMAN_DOCUMENT_RATINGS, FIELD_GROUPS, GROUPED_FIELDS
+from .constants import HUMAN_RATINGS, HUMAN_DOCUMENT_RATINGS, FIELD_GROUPS, GROUPED_FIELDS, FIELDS_264
 from .enums import InputFormat
 
 class RatingSession:
@@ -204,7 +204,18 @@ class RatingSession:
 
         info = {}
         occurrences = {}
+
         eval_fields = {field["id"]: field for field in document.eval.fields}
+
+        evaluation_fields = {
+            name: {field["id"]: field for field in record.fields}
+            for name, record in (
+                ("eval", document.eval_evaluation),
+                ("gold", document.gold_evaluation),
+                ("platinum", document.platinum_evaluation)
+            )
+            if record is not None
+        }
 
         for row in self.build_rows(document):
 
@@ -213,12 +224,22 @@ class RatingSession:
                 continue
 
             tag = row["tag"]
+
+            if tag == "264":
+                for name in ("eval", "platinum", "gold"):
+                    evaluation_field = evaluation_fields.get(name, {}).get(row[name])
+
+                    if evaluation_field is not None and evaluation_field["tag"] in FIELDS_264:
+                        tag = evaluation_field["tag"]
+                        break
+
             occurrence = occurrences.get(tag, 0)
             occurrences[tag] = occurrence + 1
             values = info.setdefault(tag, [])
 
             while len(values) <= occurrence:
                 values.append(None)
+
             field = eval_fields.get(row["eval"]) if row["eval"] is not None else None
 
             values[occurrence] = {

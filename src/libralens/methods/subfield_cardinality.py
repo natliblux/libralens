@@ -1,6 +1,6 @@
 from .base import BaseMethod
-from ..constants import MAPPED_FIELDS, MAPPING_GROUPS
-from ..constants import FIELD_GROUPS, MAPPED_FIELDS, MAPPING_GROUPS
+from ..constants import FIELD_GROUPS, EVALUATION_MAPPING_GROUPS, EVALUATION_MAPPED_FIELDS
+from ..funcs import expand_evaluation_fields
 
 class SubfieldCardinalityMethod(BaseMethod):
 
@@ -29,16 +29,17 @@ class SubfieldCardinalityMethod(BaseMethod):
         references = {}
 
         sources = [
-            (doc.gold, doc.eval_to_gold_mapping, "gold"),
-            (doc.platinum, doc.eval_to_platinum_mapping, "platinum"),
+            (doc.gold_evaluation, doc.eval_to_gold_mapping, "gold"),
+            (doc.platinum_evaluation, doc.eval_to_platinum_mapping, "platinum")
         ]
 
         for reference, mapping, name in sources:
-
             if reference is None:
                 continue
 
-            result = self.compare_records(doc.eval, reference, mapping, fields)
+            evaluation_fields = expand_evaluation_fields(fields, doc.eval_evaluation, reference)
+
+            result = self.compare_records(doc.eval_evaluation, reference, mapping, evaluation_fields)
 
             if result["score"] is not None:
                 scores.append(result["score"])
@@ -73,7 +74,7 @@ class SubfieldCardinalityMethod(BaseMethod):
 
         for tag, sub_fields in fields.items():
 
-            if tag in MAPPED_FIELDS:
+            if tag in EVALUATION_MAPPED_FIELDS:
                 continue
 
             for code in sub_fields:
@@ -89,7 +90,7 @@ class SubfieldCardinalityMethod(BaseMethod):
 
     def compare_mapped_groups(self, eval_record, reference_record, mapping, fields, comparisons) -> None:
 
-        for tags in MAPPING_GROUPS:
+        for tags in EVALUATION_MAPPING_GROUPS:
             selected_subfields = set()
             for tag in tags:
                 if tag in fields:

@@ -1,4 +1,5 @@
 from ..constants import FIELD_GROUPS
+from ..funcs import expand_evaluation_fields
 from .base import BaseMethod
 from .subfield_cardinality import SubfieldCardinalityMethod
 
@@ -14,19 +15,26 @@ class SubfieldPresenceMethod(BaseMethod):
         info = {}
         references = {}
 
-        sources = [(doc.gold, "gold"), (doc.platinum, "platinum")]
+        sources = [
+            (doc.gold_evaluation, "gold"),
+            (doc.platinum_evaluation, "platinum")
+        ]
 
         for reference, name in sources:
             if reference is None:
                 continue
 
-            result = self.compare_records(doc.eval, reference, fields)
+            evaluation_fields = expand_evaluation_fields(fields, doc.eval_evaluation, reference)
 
-            scores.append(result["score"])
-            references[name] = {
-                "score": result["score"],
-                **result["fields"]
-            }
+            result = self.compare_records(doc.eval_evaluation, reference, evaluation_fields)
+
+            if result["score"] is not None:
+                scores.append(result["score"])
+                references[name] = {
+                    "score": result["score"],
+                    **result["fields"]
+                }
+
             info[name] = result["comparisons"]
 
         return {

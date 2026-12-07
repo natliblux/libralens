@@ -5,7 +5,7 @@ import fitz
 from pathlib import Path
 from pathlib import Path
 import fitz
-from .constants import PDF_N_PAGES, PDF_LARGE_IMG_DIM, PDF_IMAGE_SCALE
+from .constants import PDF_N_PAGES, PDF_LARGE_IMG_DIM, PDF_IMAGE_SCALE, INDICATORS_264, FIELDS_264
 
 def compute_scores(results: list) -> tuple:
 
@@ -103,3 +103,36 @@ def remove_angle_brackets(s: str) -> str:
     if s is None:
         return None
     return s.replace("<<", "").replace(">>", "")
+
+def resolve_264_indicator(eval_field=None, gold_field=None, platinum_field=None):
+
+    for field in (platinum_field, gold_field, eval_field):
+        if field is not None and field["ind2"] in INDICATORS_264:
+            return field["ind2"]
+    return None
+
+def resolve_264_tag(eval_field=None, gold_field=None, platinum_field=None):
+
+    indicator = resolve_264_indicator(eval_field, gold_field, platinum_field)
+    return f"264-{indicator}" if indicator is not None else "264"
+
+def expand_evaluation_fields(fields, *records) -> dict:
+
+    if "264" not in fields:
+        return fields
+
+    expanded = dict(fields)
+    subfields = expanded.pop("264")
+
+    tags = {
+        field["tag"]
+        for record in records
+        if record is not None
+        for field in record.fields
+        if field["tag"] in FIELDS_264
+    }
+
+    for tag in sorted(tags or {"264"}):
+        expanded[tag] = set(subfields)
+
+    return expanded
