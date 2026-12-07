@@ -325,7 +325,7 @@ LibraLens currently provides 13 evaluation methods:
 |---|---|---|
 | [`field-validity`](#method-field-validity) |  | Checks whether the eval record conforms to known formats and controlled vocabularies. |
 | [`text-match`](#method-text-match) | Plain Text | Matches strings from the eval record with the underlying PDF plain text. |
-| [`entity-coverage`](#method-entity-coverage) | [LLM](#llm-configuration) | Measures how well the name fields cover entities mentioned in the statement of responsibility. |
+| [`entity-coverage`](#method-entity-coverage) | [LLM](#llm-configuration) | Measures bidirectional coverage between the statement of responsibility and the name fields. |
 | [`semantic-recall`](#method-semantic-recall) | Reference and [LLM](#llm-configuration) | Compares the eval record to the reference record using recall for semantically relevant words. |
 | [`common-substring`](#methods-fuzzy-comparisons) | Reference | Compares the eval record to the reference record using the longest common substring. |
 | [`edit-distance`](#methods-fuzzy-comparisons) | Reference | Compares the eval record to the reference record using edit distance. |
@@ -447,27 +447,44 @@ A value counts as matched (`1.0`) if any variant appears at least once in the pl
 
 ### Method: Entity Coverage
 
-`entity-coverage` measures how well the name fields represent persons and corporate bodies mentioned in the statement of responsibility (`245.c`). An LLM identifies distinct entities in that statement and compares them with names from `100/700` and `110/710`. Subfields `.a` and `.b` are always considered together when comparing the names. The LLM allows variations in punctuation, abbreviations, initials, spelling, and ordering.
+`entity-coverage` measures the bidirectional coverage between the names mentioned in the statement of responsibility (`245.c`) and the name fields (`100/110/700/710`). An [LLM](#llm-configuration) identifies distinct person and corporate names in the statement and matches them against names from `100/700` and `110/710`, respectively. Subfields `.a` and `.b` are always considered together when comparing names. The LLM allows variations in punctuation, abbreviations, initials, spelling, and ordering.
 
-Example for the following statement of responsability:  
-`[éd.:] Conseil scientifique - Domaine de la Santé ; [réd.: Angelina Ganieva]`:
+Example for the following MARC fields:
 
-```json
-"person": [
-    {
-        "name": "Angeline Ganieva",
-        "matched": true
-    }
-],
-"corporate": [
-    {
-        "name": "Conseil scientifique - Domaine de la Santé",
-        "matched": false
-    }
-]
+```
+245 $c John Smith ; University of Luxembourg
+100 $a Smith, John
+700 $a Miller, Alice
 ```
 
-The score measures the proportion of persons and corporate bodies identified in the statement of responsibility that are represented in the `100/110/700/710` fields (`0.5` for the example). Each identified entity contributes equally to the overall method-score, no-matter the distribution between person/corporate. Extra entities in the `100/110/700/710` fields do not reduce the score. If no relevant entities are identified within `245.c`, the score is `None`.
+The resulting matching diagnostics are:
+
+```json
+"person": {
+    "matched": [
+        {
+            "245.c": "John Smith",
+            "100/700": "Smith, John"
+        }
+    ],
+    "unmatched_245.c": [],
+    "unmatched_100/700": ["Miller, Alice"]
+},
+"corporate": {
+    "matched": [],
+    "unmatched_245.c": ["University of Luxembourg"],
+    "unmatched_110/710": []
+}
+```
+
+The method calculates coverage in two directions:
+
+- `100/110/700/710`: the proportion of distinct names identified in `245.c` that are represented in the name fields.
+- `245.c`: the proportion of distinct names in the name fields that are mentioned in `245.c`.
+
+Both directional scores are `0.5` in the example. Each distinct name contributes equally to the respective directional score, regardless of its type. Separate scores are also calculated for `100/700` (person names) and `110/710` (corporate names), which are `1.0` and `0.0` in the example.
+
+The overall method score is the arithmetic mean of the applicable directional scores (`0.5` in the example). If a direction has no names to match against, its score is `None` and it is excluded from the mean. If neither direction has a defined score, the overall score is `None`. Field selection determines which directions and name types contribute to the score, with coverage of `245.c` always considering both name types. A single LLM call is performed per document, regardless of field selection.
 
 **Requires:** [LLM](#llm-configuration)
 
@@ -475,10 +492,11 @@ The score measures the proportion of persons and corporate bodies identified in 
 
 | Field | Subfields |
 |---|---|
-| `100` | `.a` |
-| `110` | `.a` |
-| `700` | `.a` |
-| `710` | `.a` |
+| `100` | `.a`, `.b` |
+| `110` | `.a`, `.b` |
+| `245` | `.c` |
+| `700` | `.a`, `.b` |
+| `710` | `.a`, `.b` |
 
 [↑ Back to all evaluation methods](#evaluation-methods)
 
@@ -909,21 +927,19 @@ Aggregating all methods, LibraLens currently supports the following MARC 21 fiel
 | `041` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
 | `041` | `.a` | [`field-validity`](#method-field-validity) [`f1-score`](#methods-set-comparisons) [`precision-score`](#methods-set-comparisons) [`recall-score`](#methods-set-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `100` `700` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
-| `100` `700` | `.a` | [`text-match`](#method-text-match) [`entity-coverage`](#method-entity-coverage) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
-| `100` `700` | `.b` | [`text-match`](#method-text-match) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
+| `100` `700` | `.a` `.b` | [`text-match`](#method-text-match) [`entity-coverage`](#method-entity-coverage) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `100` `700` | `.d` `.e` | [`exact-match`](#method-exact-match) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `100` `700` | `.0` | [`exact-match`](#method-exact-match) [`f1-score`](#methods-set-comparisons) [`precision-score`](#methods-set-comparisons) [`recall-score`](#methods-set-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `100` `700` | `.4` | [`field-validity`](#method-field-validity) [`exact-match`](#method-exact-match) [`f1-score`](#methods-set-comparisons) [`precision-score`](#methods-set-comparisons) [`recall-score`](#methods-set-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `110` `710` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
-| `110` `710` | `.a` | [`text-match`](#method-text-match) [`entity-coverage`](#method-entity-coverage) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
-| `110` `710` | `.b` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
+| `110` `710` | `.a` `.b` | [`text-match`](#method-text-match) [`entity-coverage`](#method-entity-coverage) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `110` `710` | `.d` `.e` | [`exact-match`](#method-exact-match) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `110` `710` | `.0` | [`exact-match`](#method-exact-match) [`f1-score`](#methods-set-comparisons) [`precision-score`](#methods-set-comparisons) [`recall-score`](#methods-set-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `110` `710` | `.4` | [`field-validity`](#method-field-validity) [`exact-match`](#method-exact-match) [`f1-score`](#methods-set-comparisons) [`precision-score`](#methods-set-comparisons) [`recall-score`](#methods-set-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `245` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
 | `245` | `.a` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `245` | `.b` `.d` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
-| `245` | `.c` | [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
+| `245` | `.c` | [`entity-coverage`](#method-entity-coverage) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `264` | `.ind1` `.ind2` | [`exact-match`](#method-exact-match) |
 | `264` | `.a` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 | `264` | `.b` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |

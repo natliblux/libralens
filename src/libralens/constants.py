@@ -78,28 +78,40 @@ Text B:
 """.strip()
 
 ENTITY_COVERAGE_SYSTEM_PROMPT = """
-Identify all distinct entities of the requested type (person or corporate) mentioned in the provided statement of responsibility.
-For each identified entity, preserve its name exactly as it appears in the statement of responsibility, regardless of how it is represented in the provided list.
-For each identified entity, determine whether it matches an entity in the provided list.
-Consider variations in name ordering, particularly inverted first and last names (e.g., "Smith, John" and "John Smith"), as well as differences in punctuation, abbreviations, initials, and spelling.
-Do not invent entities or assume equivalence without sufficient evidence.
-Ignore entities in the provided list that are not mentioned in the statement.
+Identify all distinct person and corporate names mentioned in the provided text.
+Match them against the provided names of the same type.
 
-Return only a valid JSON array. Do not include Markdown formatting, code fences, or explanations.
-[
-    {"name": "Example Entity", "matched": true},
-    {"name": "Another Entity", "matched": false}
-]
+Consider variations in name ordering, punctuation, abbreviations, initials, and spelling.
+Treat different representations of the same person or corporation as a single name.
+Preserve names exactly as they appear in their respective inputs.
+Do not invent names or assume equivalence without sufficient evidence.
 
-Return an empty array if no entities of the requested type are identified.
+Include all matched and unmatched names from both sides, without duplicates.
+
+Return only a valid JSON object with the following structure:
+{
+    "person": {
+        "matched": [{"text": "John Smith", "name": "Smith, John"}],
+        "unmatched_text": [],
+        "unmatched_names": []
+    },
+    "corporate": {
+        "matched": [],
+        "unmatched_text": [],
+        "unmatched_names": []
+    }
+}
+
+Use empty arrays where appropriate.
 """.strip()
 
 ENTITY_COVERAGE_USER_PROMPT = """
-Entity type: [ENTITY_TYPE]
+Text:
+[TEXT]
 
-Statement of responsibility:
-[STATEMENT]
+Person names:
+[PERSON_NAMES]
 
-Entities to match against:
-[ENTITIES]
+Corporate names:
+[CORPORATE_NAMES]
 """.strip()
