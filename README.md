@@ -120,6 +120,20 @@ Mappings:
 
 Mapping allows evaluation methods to compare corresponding occurrences regardless of their order or, for grouped fields, their MARC tags, while accounting for unmatched occurrences.
 
+#### Field 264
+
+Occurrences of field `264` are differentiated according to their second indicator during evaluation:
+
+| Evaluation tag | Function |
+|---|---|
+| `264-0` | Production |
+| `264-1` | Publication |
+| `264-2` | Distribution |
+| `264-3` | Manufacture |
+| `264-4` | Copyright notice date |
+
+For corresponding mapped occurrences, the second indicator is resolved using the first valid indicator in the following priority order: **platinum > gold > eval**. If no valid indicator is available, the original tag `264` is retained. Differentiation is performed on internal evaluation copies after mapping. These tags are used in evaluation results and [aggregation](#aggregate), while field selection, exported MARC records, and the human-rating interface continue to use the original `264` tag.
+
 ### Runs
 
 An evaluation **run** applies one method to a selection of MARC fields and subfields. Two ways of configuring runs are supported:
@@ -269,6 +283,14 @@ Running `aggregate` also generates `scores.json`, organizing the scores from `re
 
 Shorter keys represent higher levels, such as `titles`, `titles.gold`, or `titles.gold.245`. Each key in `scores.json` contains the available scores by document ID and their `average` across documents.
 
+For field `264`, scores are differentiated by the resolved second indicator (see [Field 264](#field-264)). For example:
+
+- `edit-distance.gold.264-1.b`: similarity of publisher names
+- `edit-distance.gold.264-3.b`: similarity of manufacturer names
+- `subfield-presence.gold.264-1.a`: presence of publication places
+
+Only applicable scores are generated. The undifferentiated tag `264` serves as a fallback and does not represent an aggregate of the differentiated tags.
+
 To list the available keys and **the number of documents with a score for each key**, use:
 
 ```bash
@@ -405,7 +427,7 @@ Some subfields are matched using multiple variants:
 - `100/700`: `.a` and `.b` are combined into a person name, with the following variants for ordering and punctuation: (`doe john`, `doe, john`, `john doe`, and `john, doe`).
 - `110/710`: corporate name that is a space-separated concatenation of `.a` and `.b`.
 - `245`: title (`.a`), subtitle (`.b`), and the additional title (`.d`) are matched separately.
-- `264`: places (`.a`), publishers (`.b`), and dates (`.c`) are matched separately.
+- `264`: places (`.a`), names (`.b`), and dates (`.c`) are matched separately, with scores differentiated by the resolved second indicator.
 - `490.a`: is matched separately.
 
 A value counts as matched (`1.0`) if any variant appears at least once in the plain text and is considered unmatched (`0.0`) otherwise. Example:
@@ -552,8 +574,8 @@ Example for `common-substring`:
 
 ```json
 {
-    "eval_field": "264",
-    "reference_field": "264",
+    "eval_field": "264-1",
+    "reference_field": "264-1",
     "sub_fields": ["a"],
     "eval_text": "Luxembourg",
     "reference_text": "[Luxembourg]",
@@ -565,8 +587,8 @@ Example for `edit-distance`:
 
 ```json
 {
-    "eval_field": "264",
-    "reference_field": "264",
+    "eval_field": "264-1",
+    "reference_field": "264-1",
     "sub_fields": ["a"],
     "eval_text": "Luxembourg",
     "reference_text": "Luxemburg",
@@ -713,6 +735,8 @@ score = (1.0 + 0.0 + 0.0) / 3 = 0.333
 
 For `.d`, Alice and Bob each score `1.0` (`0 vs 0`), while unmatched Charlie is ignored because it has no `.d`. If neither record has occurrences of a selected field, its cardinality is considered correct.
 
+For `264`, cardinality is evaluated independently for each resolved second indicator type (see [Field 264](#field-264)). Each applicable indicator type and selected subfield contributes equally to the overall reference score. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
+
 **Requires:** gold or platinum
 
 **Supports:**
@@ -749,7 +773,9 @@ For each applicable comparison, the score equals `0.0` if the reference subfield
 }
 ```
 
-Since person (`100/700`) and corporate (`110/710`) fields are treated as groups, corresponding subfields can be found across either tag within a group. Extra subfields in eval are not penalized. The method score is the mean of applicable presence comparisons.
+Since person (`100/700`) and corporate (`110/710`) fields are treated as groups, corresponding subfields can be found across either tag within a group. For `264`, presence is evaluated independently for each resolved second indicator type (see [Field 264](#field-264)). For example, the presence of a publisher does not compensate for a missing manufacturer. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
+
+Extra subfields in eval are not penalized. The method score is the mean of applicable presence comparisons.
 
 **Requires:** gold or platinum
 
