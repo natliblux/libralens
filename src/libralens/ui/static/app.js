@@ -1,7 +1,6 @@
 let RATINGS = [];
 let documentId = 0;
 let totalDocuments = 0;
-let selectedFields = {};
 let rating = null;
 let dirty = false;
 let currentRows = [];
@@ -31,23 +30,23 @@ function element(tag, className = "", text = "") {
 function isRatingComplete() {
 
     if (!rating?.rating) return false;
-    const evalFields = new Map(
-        (currentRecords.eval || []).map(field => [field.id, field])
-    );
 
     for (const row of currentRows) {
         if (!row.selected) continue;
+
         const fieldRating = rating.fields[row.id];
+
         if (!fieldRating?.rating) return false;
-        if (row.eval === null) continue;
-        const field = evalFields.get(row.eval);
-        for (const subfield of field.subfields || []) {
-            if (!selectedFields[field.tag]?.includes(subfield.code)) continue;
-            if (!fieldRating.subfields?.[String(subfield.id)]) {
+
+        for (const subfield of row.subfields) {
+            if (!subfield.selected) continue;
+
+            if (!fieldRating.subfields?.[subfield.id]) {
                 return false;
             }
         }
     }
+
     return true;
 }
 
@@ -124,6 +123,7 @@ function renderMissingField(row, fieldId, collapsible) {
     container.dataset.field = fieldId;
 
     const header = element("div", "field-header");
+
     if (collapsible) {
         const toggle = element("button", "field-toggle", "▼");
         toggle.type = "button";
@@ -133,22 +133,56 @@ function renderMissingField(row, fieldId, collapsible) {
     } else {
         header.append(element("span", "field-toggle-spacer"));
     }
+
     header.append(element("span", "tag", row.tag));
 
     if (row.selected) {
-        const id = row.id;
-        const fieldRating = rating.fields[id] || { rating: null, subfields: {} };
-
-        header.append(ratingGroup(`field-${id}`, fieldRating.rating, value => {
-            rating.fields[id] = { rating: value, subfields: {} };
-        }, "field-rating"));
+        header.append(renderFieldRating(row));
     }
 
     container.append(header);
     return container;
 }
 
-function renderField(field, editable, fieldId, collapsible) {
+function renderFieldRating(row) {
+
+    const id = row.id;
+    const fieldRating = rating.fields[id] || { rating: null, subfields: {} };
+
+    return ratingGroup(`field-${id}`, fieldRating.rating, value => {
+
+        if (!rating.fields[id]) {
+            rating.fields[id] = { rating: null, subfields: {} };
+        }
+
+        const fieldRating = rating.fields[id];
+        fieldRating.rating = value;
+
+        const subfields = row.subfields.filter(subfield => subfield.selected);
+
+        const anyRated = subfields.some(subfield =>
+            fieldRating.subfields?.[subfield.id] != null
+        );
+
+        if (!anyRated) {
+            fieldRating.subfields ||= {};
+
+            for (const subfield of subfields) {
+                fieldRating.subfields[subfield.id] = value;
+            }
+
+            for (const subfield of subfields) {
+                const name = `subfield-${id}-${subfield.id}`;
+                const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
+
+                if (input) input.checked = true;
+            }
+        }
+
+    }, "field-rating");
+}
+
+function renderField(field, row, editable, fieldId, collapsible) {
 
     const container = element("div", "field field-main");
     container.dataset.field = fieldId;
@@ -173,76 +207,51 @@ function renderField(field, editable, fieldId, collapsible) {
         header.append(element("span", "indicators", `${ind1}${ind2}`));
     }
 
-    const selected = editable && Object.hasOwn(selectedFields, field.tag);
-
-    if (selected) {
-        const id = String(field.id);
-        const fieldRating = rating.fields[id] || { rating: null, subfields: {} };
-
-        header.append(ratingGroup(`field-${id}`, fieldRating.rating, value => {
-            if (!rating.fields[id]) {
-                rating.fields[id] = { rating: null, subfields: {} };
-            }
-
-            const fieldRating = rating.fields[id];
-            fieldRating.rating = value;
-
-            const subfields = (field.subfields || []).filter(subfield =>
-                selectedFields[field.tag].includes(subfield.code)
-            );
-
-            const anyRated = subfields.some(subfield =>
-                fieldRating.subfields?.[String(subfield.id)] != null
-            );
-
-            if (!anyRated) {
-                fieldRating.subfields ||= {};
-
-                for (const subfield of subfields) {
-                    fieldRating.subfields[String(subfield.id)] = value;
-                }
-
-                for (const subfield of subfields) {
-                    const name = `subfield-${id}-${subfield.id}`;
-                    const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
-
-                    if (input) input.checked = true;
-                }
-            }
-        }, "field-rating"));
+    if (editable && row.selected) {
+        header.append(renderFieldRating(row));
     }
 
     container.append(header);
     return container;
 }
 
-function renderSubfield(field, subfield, editable, rowId) {
+function renderSubfield(subfield, row, subfieldRow, editable, fieldId) {
 
     const container = element("div", "field subfield-cell");
-    container.dataset.field = rowId;
+    container.dataset.field = fieldId;
 
     if (!subfield) {
         container.classList.add("subfield-empty");
-        return container;
+
+        if (!editable || !subfieldRow.selected) {
+            return container;
+        }
     }
 
     const content = element("div", "subfield");
-    content.append(element("span", "code", `$${subfield.code}`));
-    content.append(document.createTextNode(subfield.value));
+    content.append(element("span", "code", `$${subfieldRow.code}`));
+
+    if (subfield) {
+        content.append(document.createTextNode(subfield.value));
+    }
+
     container.append(content);
 
-    const selected = editable && Object.hasOwn(selectedFields, field.tag);
+    if (editable && subfieldRow.selected) {
 
-    if (selected && selectedFields[field.tag].includes(subfield.code)) {
-        const fieldId = String(field.id);
-        const subfieldId = String(subfield.id);
-        const value = rating.fields[fieldId]?.subfields?.[subfieldId] || null;
+        const id = row.id;
+        const subfieldId = subfieldRow.id;
+        const value = rating.fields[id]?.subfields?.[subfieldId] || null;
 
-        container.append(ratingGroup(`subfield-${fieldId}-${subfieldId}`, value, value => {
-            if (!rating.fields[fieldId]) {
-                rating.fields[fieldId] = { rating: null, subfields: {} };
+        container.append(ratingGroup(`subfield-${id}-${subfieldId}`, value, value => {
+
+            if (!rating.fields[id]) {
+                rating.fields[id] = { rating: null, subfields: {} };
             }
-            rating.fields[fieldId].subfields[subfieldId] = value;
+
+            rating.fields[id].subfields ||= {};
+            rating.fields[id].subfields[subfieldId] = value;
+
         }, "subfield-rating"));
     }
 
@@ -270,6 +279,7 @@ function renderRecords(records, rows) {
     }
 
     for (let i = 0; i < rows.length; i++) {
+
         const row = rows[i];
 
         const fields = names.map(name =>
@@ -277,14 +287,15 @@ function renderRecords(records, rows) {
         );
 
         const fieldId = String(i);
-        const collapsible = fields.some(field => (field?.subfields?.length || 0) > 0);
+        const collapsible = row.subfields.length > 0;
 
         // Field header row
         for (let j = 0; j < names.length; j++) {
+
             const field = fields[j];
 
             if (field) {
-                container.append(renderField(field, names[j] === "eval", fieldId, collapsible));
+                container.append(renderField(field, row, names[j] === "eval", fieldId, collapsible));
             } else if (names[j] === "eval") {
                 container.append(renderMissingField(row, fieldId, collapsible));
             } else {
@@ -294,42 +305,25 @@ function renderRecords(records, rows) {
             }
         }
 
-        // Preserve exact subfield alignment by code and occurrence.
-        const codes = new Set();
+        // Aligned subfield rows
+        for (const subfieldRow of row.subfields) {
 
-        for (const field of fields) {
-            for (const subfield of field?.subfields || []) {
-                codes.add(subfield.code);
-            }
-        }
+            for (let j = 0; j < names.length; j++) {
 
-        const groupedSubfields = fields.map(field => groupSubfields(field));
+                const subfield = subfieldRow[names[j]] !== null
+                    ? fields[j]?.subfields?.find(s => s.id === subfieldRow[names[j]])
+                    : null;
 
-        for (const code of [...codes].sort()) {
-            const maxCount = Math.max(...groupedSubfields.map(group => (group[code] || []).length));
-
-            for (let k = 0; k < maxCount; k++) {
-                for (let j = 0; j < names.length; j++) {
-                    const subfield = groupedSubfields[j][code]?.[k] || null;
-                    container.append(renderSubfield(fields[j], subfield, names[j] === "eval", fieldId));
-                }
+                container.append(renderSubfield(
+                    subfield,
+                    row,
+                    subfieldRow,
+                    names[j] === "eval",
+                    fieldId
+                ));
             }
         }
     }
-}
-
-function groupSubfields(field) {
-    const grouped = {};
-
-    for (const subfield of field?.subfields || []) {
-        if (!grouped[subfield.code]) {
-            grouped[subfield.code] = [];
-        }
-
-        grouped[subfield.code].push(subfield);
-    }
-
-    return grouped;
 }
 
 function renderImages(images) {
@@ -477,7 +471,6 @@ async function init() {
         const session = await api("/api/session");
         totalDocuments = session.total;
         RATINGS = session.ratings;
-        selectedFields = session.selected_fields;
         maxAccessibleDocument = session.initial_document;
         await loadDocument(session.initial_document);
     } catch (error) {

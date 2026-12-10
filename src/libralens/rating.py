@@ -6,6 +6,7 @@ from .plot import create_results_plot
 from .record import Record
 from .constants import HUMAN_RATINGS, HUMAN_DOCUMENT_RATINGS, FIELD_GROUPS, GROUPED_FIELDS, FIELDS_264
 from .enums import InputFormat
+from .matching import create_subfield_mapping
 
 class RatingSession:
 
@@ -114,8 +115,6 @@ class RatingSession:
     def _validate_fields(self, document: Document, fields: dict) -> None:
 
         rows = {row["id"]: row for row in self.build_rows(document)}
-        eval_fields = {field["id"]: field for field in document.eval.fields}
-        selected = self._get_selected_fields()
         valid_ratings = set(HUMAN_RATINGS)
 
         for field_id, field_rating in fields.items():
@@ -130,71 +129,78 @@ class RatingSession:
             if value is not None and value not in valid_ratings:
                 raise ValueError(f"invalid rating for field {field_id}: {value}")
 
-            subfield_ratings = field_rating.get("subfields", {})
-            if row["eval"] is None:
-                if subfield_ratings:
-                    raise ValueError(f"missing field {field_id} cannot have subfield ratings")
-                continue
+            subfields = {subfield["id"]: subfield for subfield in row["subfields"]}
 
-            field = eval_fields[row["eval"]]
+            for subfield_id, subfield_rating in field_rating.get("subfields", {}).items():
 
-            for subfield_id, subfield_rating in subfield_ratings.items():
-                subfield = next((s for s in field.get("subfields", []) if str(s["id"]) == subfield_id), None)
+                subfield = subfields.get(subfield_id)
+
                 if subfield is None:
                     raise ValueError(f"invalid subfield id: {subfield_id}")
-                if subfield["code"] not in selected.get(field["tag"], []):
-                    raise ValueError(f"subfield {field['tag']}${subfield['code']} is not selected for rating")
+                if not subfield["selected"]:
+                    raise ValueError(f"subfield {row['tag']}${subfield['code']} is not selected for rating")
                 if subfield_rating not in valid_ratings:
-                    raise ValueError(f"invalid rating for {field['tag']}${subfield['code']}: {subfield_rating}")
+                    raise ValueError(f"invalid rating for {row['tag']}${subfield['code']}: {subfield_rating}")
 
     def _is_complete(self, document: Document, rating: dict) -> bool:
 
         if rating.get("rating") not in HUMAN_DOCUMENT_RATINGS:
             return False
 
-        selected = self._get_selected_fields()
         fields = rating.get("fields", {})
-        eval_fields = {field["id"]: field for field in document.eval.fields}
 
         for row in self.build_rows(document):
 
             if not row["selected"]:
                 continue
+
             field_rating = fields.get(row["id"], {})
+
             if field_rating.get("rating") not in HUMAN_RATINGS:
                 return False
-            if row["eval"] is None:
-                continue
 
-            field = eval_fields[row["eval"]]
-            for subfield in field.get("subfields", []):
-                if subfield["code"] not in selected.get(field["tag"], []):
+            for subfield in row["subfields"]:
+
+                if not subfield["selected"]:
                     continue
-                value = field_rating.get("subfields", {}).get(str(subfield["id"]))
+
+                value = field_rating.get("subfields", {}).get(subfield["id"])
+
                 if value not in HUMAN_RATINGS:
                     return False
 
         return True
 
-    def _build_subfields(self, field: dict, ratings: dict) -> dict:
+    def _build_subfields(self, row: dict, field: dict | None, ratings: dict) -> dict:
 
         result = {}
+        occurrences = {}
 
-        for index, subfield in enumerate(field.get("subfields", [])):
+        eval_subfields = {
+            subfield["id"]: subfield
+            for subfield in (field.get("subfields", []) if field is not None else [])
+        }
 
-            rating = ratings.get(str(subfield["id"]))
+        for subfield in row["subfields"]:
+
+            code = subfield["code"]
+            occurrence = occurrences.get(code, 0)
+            occurrences[code] = occurrence + 1
+
+            rating = ratings.get(subfield["id"])
+
             if rating is None:
                 continue
 
-            code = subfield["code"]
             values = result.setdefault(code, [])
-            occurrence = sum(s["code"] == code for s in field["subfields"][:index])
 
             while len(values) <= occurrence:
                 values.append(None)
 
+            eval_subfield = eval_subfields.get(subfield["eval"])
+
             values[occurrence] = {
-                "value": subfield["value"],
+                "value": eval_subfield["value"] if eval_subfield is not None else None,
                 "score": HUMAN_RATINGS[rating]
             }
 
@@ -245,7 +251,7 @@ class RatingSession:
             values[occurrence] = {
                 "score": self._field_score(field_rating) if field_rating.get("rating") is not None else None,
                 "rating": HUMAN_RATINGS[field_rating["rating"]] if field_rating.get("rating") is not None else None,
-                "subfields": self._build_subfields(field, field_rating.get("subfields", {})) if field is not None else {}
+                "subfields": self._build_subfields(row, field, field_rating.get("subfields", {}))
             }
 
         return info
@@ -412,6 +418,23 @@ class RatingSession:
                     "placeholder": "/".join(sorted(group))
                 })
 
+    def _add_missing_subfields(self, rows: list[dict], selected: set[str]) -> None:
+
+        present = {
+            subfield["code"]
+            for row in rows
+            for subfield in (row["eval"], row["gold"], row["platinum"])
+            if subfield is not None
+        }
+
+        for code in sorted(selected - present):
+            rows.append({
+                "eval": None,
+                "gold": None,
+                "platinum": None,
+                "placeholder": code
+            })
+
     def _prepare_rows(self, rows: list[dict], selected: dict) -> list[dict]:
 
         selected_tags = set(selected)
@@ -443,7 +466,8 @@ class RatingSession:
                 "selected": row["selected"],
                 "eval": row["eval"]["id"] if row["eval"] is not None else None,
                 "gold": row["gold"]["id"] if row["gold"] is not None else None,
-                "platinum": row["platinum"]["id"] if row["platinum"] is not None else None
+                "platinum": row["platinum"]["id"] if row["platinum"] is not None else None,
+                "subfields": self._prepare_subfield_rows(row, selected)
             }
             for row in rows
         ]
@@ -484,3 +508,95 @@ class RatingSession:
             for tag, values in checks.items()
             if any(values.values())
         }
+
+    def _align_subfields(self, field_row: dict) -> list[dict]:
+
+        fields = {
+            name: field_row[name].get("subfields", []) if field_row[name] is not None else []
+            for name in ("eval", "gold", "platinum")
+        }
+
+        mappings = {
+            name: create_subfield_mapping(field_row["eval"], field_row[name])
+            for name in ("gold", "platinum")
+        }
+
+        rows = []
+        used = {"gold": set(), "platinum": set()}
+
+        for eval_subfield in fields["eval"]:
+
+            row = {"eval": eval_subfield, "gold": None, "platinum": None}
+
+            for name in ("gold", "platinum"):
+                mapped_id = mappings[name].get(eval_subfield["id"])
+                reference = next((subfield for subfield in fields[name] if subfield["id"] == mapped_id), None)
+
+                if reference is not None:
+                    row[name] = reference
+                    used[name].add(reference["id"])
+
+            rows.append(row)
+
+        remaining_gold = [subfield for subfield in fields["gold"] if subfield["id"] not in used["gold"]]
+        remaining_platinum = [subfield for subfield in fields["platinum"] if subfield["id"] not in used["platinum"]]
+
+        mapping = create_subfield_mapping(
+            {"subfields": remaining_gold},
+            {"subfields": remaining_platinum}
+        )
+
+        for gold in remaining_gold:
+
+            mapped_id = mapping.get(gold["id"])
+            platinum = next((subfield for subfield in remaining_platinum if subfield["id"] == mapped_id), None)
+
+            rows.append({"eval": None, "gold": gold, "platinum": platinum})
+
+            if platinum is not None:
+                used["platinum"].add(platinum["id"])
+
+        for platinum in remaining_platinum:
+            if platinum["id"] not in used["platinum"]:
+                rows.append({"eval": None, "gold": None, "platinum": platinum})
+
+        return rows
+
+    def _prepare_subfield_rows(self, field_row: dict, selected: dict) -> list[dict]:
+
+        selected_codes = set().union(*(selected.get(tag, []) for tag in field_row["tag"].split("/")))
+
+        rows = self._align_subfields(field_row)
+        self._add_missing_subfields(rows, selected_codes)
+
+        for row in rows:
+            subfield = row["eval"] or row["gold"] or row["platinum"]
+            code = subfield["code"] if subfield is not None else row["placeholder"]
+
+            row["code"] = code
+            row["selected"] = code in selected_codes
+
+        rows.sort(key=lambda row: row["code"])
+
+        occurrences = {}
+
+        for row in rows:
+            if row["eval"] is not None:
+                row["id"] = str(row["eval"]["id"])
+            else:
+                code = row["code"]
+                occurrence = occurrences.get(code, 0)
+                occurrences[code] = occurrence + 1
+                row["id"] = f"missing:{code}:{occurrence}"
+
+        return [
+            {
+                "id": row["id"],
+                "code": row["code"],
+                "selected": row["selected"],
+                "eval": row["eval"]["id"] if row["eval"] is not None else None,
+                "gold": row["gold"]["id"] if row["gold"] is not None else None,
+                "platinum": row["platinum"]["id"] if row["platinum"] is not None else None
+            }
+            for row in rows
+        ]
