@@ -18,6 +18,7 @@ def add_run_arguments(parser):
     parser.add_argument("--text", help="file (.txt) or directory containing corresponding document plain text")
     parser.add_argument("--pdf", help="pdf file or directory containing corresponding source pdf documents")
     parser.add_argument("--output", help="directory to write evaluation results and document data")
+    parser.add_argument("--port", type=int, default=None, help="port for the human-rating interface")
 
 def run(args):
 
@@ -34,6 +35,7 @@ def run(args):
         text=args.text,
         pdf=args.pdf,
         output=args.output,
+        port=args.port,
         verbose=True
     )
 
@@ -51,6 +53,7 @@ def main():
 
     rating_parser = subparsers.add_parser("rate", help="open an existing rating session")
     rating_parser.add_argument("output", help="directory containing a rating session")
+    rating_parser.add_argument("--port", type=int, default=None, help="port for the human-rating interface")
 
     aggregation_parser = subparsers.add_parser("aggregate", help="aggregate existing evaluation scores")
     aggregation_parser.add_argument("output", help="directory containing evaluation results")
@@ -71,7 +74,7 @@ def main():
 
     try:
         if args.command == "rate":
-            LibraLens.rate(args.output)
+            LibraLens.rate(args.output, port=args.port)
         elif args.command == "aggregate":
             if args.module is None and not args.keys:
                 raise ValueError("provide an aggregation module or --keys")

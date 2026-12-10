@@ -26,7 +26,8 @@ class LibraLens:
         text: str | Path | None = None,
         pdf: str | Path | None = None,
         output: str | Path | None = None,
-        verbose: bool = False
+        verbose: bool = False,
+        port: int | None = None
     ):
 
         self.eval = eval
@@ -36,6 +37,7 @@ class LibraLens:
         self.pdf = pdf
         self.output = Path(output) if output is not None else None
         self.verbose = verbose
+        self.port = self._resolve_port(port)
 
         self._validate_output()
 
@@ -111,7 +113,7 @@ class LibraLens:
                         len(self.documents)
                     )
                 if open_ui:
-                    self.rate(self.output)
+                    self.rate(self.output, port=self.port)
 
         if self.verbose:
             self._print_results()
@@ -335,9 +337,12 @@ class LibraLens:
         return missing
 
     @staticmethod
-    def rate(output: str | Path) -> None:
-        print(f"human-rating: open http://localhost:{HUMAN_RATING_PORT} in your browser")
-        launch(output)
+    def rate(output: str | Path, port: int | None = None) -> None:
+
+        port = LibraLens._resolve_port(port)
+
+        print(f"human-rating: open http://localhost:{port} in your browser")
+        launch(output, port=port)
 
     @staticmethod
     def aggregate(output: str | Path, module: str | None = None, keys: bool = False, verbose: bool = False) -> dict[str, float]:
@@ -400,3 +405,14 @@ class LibraLens:
                 print(f"  {key}: {values['average']:.4f}")
 
         return aggregated_scores
+
+    @staticmethod
+    def _resolve_port(port: int | None) -> int:
+
+        if port is None:
+            return HUMAN_RATING_PORT
+
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError("port must be an integer between 1 and 65535")
+
+        return port

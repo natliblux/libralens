@@ -208,6 +208,7 @@ All CLI options for `run`:
 | `--text` | Provides source plain text |
 | `--pdf` | Provides source PDF files |
 | `--output` | Defines the output directory |
+| `--port` | Specifies the port for the human-rating interface |
 
 Evaluation runs can be executed incrementally using the same output directory, provided that the evaluation records remain unchanged. New runs are added to the existing output directory, while repeated runs overwrite their previous results. The `run` subcommand can be omitted (LibraLens defaults to `run`). Use `libralens --help` for the complete command-line reference.
 
@@ -242,9 +243,8 @@ For more targeted evaluations, configure individual [runs](#runs) (use `runs` pa
 
 #### Human Rating
 
-When a run includes the `human-rating` method, ratings are collected through a **web-based interface** rather than calculated automatically. To reopen the interface and continue rating:
+When a run includes the `human-rating` method, ratings are collected through a **web-based interface** rather than calculated automatically. To reopen the interface and continue rating, CLI:
 
-CLI:
 ```bash
 libralens rate output/
 ```
@@ -252,6 +252,16 @@ libralens rate output/
 Python:
 ```python
 LibraLens.rate("output/")
+```
+
+Optionally, a custom port can be specified in the CLI:
+```bash
+libralens rate output/ --port 8765
+```
+
+Python:
+```python
+LibraLens.rate("output/", port=8765)
 ```
 
 #### Results
@@ -850,10 +860,28 @@ When a run includes `human-rating`, LibraLens can open the browser-based interfa
 libralens run --eval records/ --pdf pdf/ --output output/ --methods human-rating
 ```
 
+A custom port for the human-rating interface can optionally be specified using `--port` in the CLI or the `port` parameter in the Python API.
+
+CLI:
+```bash
+libralens run --eval records/ --pdf pdf/ --output output/ --methods human-rating --port 8765
+```
+
+Python:
+```python
+LibraLens(
+    eval="records/",
+    pdf="pdf/",
+    output="output/",
+    methods=["human-rating"],
+    port=8765
+).run()
+```
+
 Resume an existing rating session without rerunning evaluation:
 
 ```bash
-libralens rate output/
+libralens rate output/ --port 8765
 ```
 
 Completed ratings are saved in the output directory and incorporated into `results.json` under the configured run identifier. Dataset-level quality metrics are calculated separately through [aggregation](#aggregate).
