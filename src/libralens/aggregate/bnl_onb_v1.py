@@ -1,4 +1,5 @@
 # aggregate function from the national libraries of luxembourg and austria as of 27/11/2026 (work in progress)
+# update 10/12/2026: usage of new 264-1 differentation keys
 
 WEIGHTS = {
     "title": {
@@ -39,24 +40,24 @@ WEIGHTS = {
     "year": {
         "weight": 0.10,
         "methods": [
-            {"weight": 0.25, "keys": ["common-substring.gold.264.c"]},
-            {"weight": 0.25, "keys": ["edit-distance.gold.264.c"]},
-            {"weight": 0.25, "keys": ["exact-match.gold.264.c"]},
-            {"weight": 0.25, "keys": ["subfield-presence.gold.264.c"]},
+            {"weight": 0.25, "keys": ["common-substring.gold.264-1.c"]},
+            {"weight": 0.25, "keys": ["edit-distance.gold.264-1.c"]},
+            {"weight": 0.25, "keys": ["exact-match.gold.264-1.c"]},
+            {"weight": 0.25, "keys": ["subfield-presence.gold.264-1.c"]},
         ],
     },
     "publisher": {
         "weight": 0.10,
         "methods": [
-            {"weight": 0.20, "keys": ["common-substring.gold.264.b"]},
-            {"weight": 0.20, "keys": ["edit-distance.gold.264.b"]},
-            {"weight": 0.20, "keys": ["semantic-recall.gold.264.b"]},
-            {"weight": 0.20, "keys": ["subfield-cardinality.gold.264.b"]},
+            {"weight": 0.20, "keys": ["common-substring.gold.264-1.b"]},
+            {"weight": 0.20, "keys": ["edit-distance.gold.264-1.b"]},
+            {"weight": 0.20, "keys": ["semantic-recall.gold.264-1.b"]},
+            {"weight": 0.20, "keys": ["subfield-cardinality.gold.264-1.b"]},
 
-            {"weight": 0.05, "keys": ["common-substring.gold.264.a"]},
-            {"weight": 0.05, "keys": ["edit-distance.gold.264.a"]},
-            {"weight": 0.05, "keys": ["semantic-recall.gold.264.a"]},
-            {"weight": 0.05, "keys": ["subfield-cardinality.gold.264.a"]},
+            {"weight": 0.05, "keys": ["common-substring.gold.264-1.a"]},
+            {"weight": 0.05, "keys": ["edit-distance.gold.264-1.a"]},
+            {"weight": 0.05, "keys": ["semantic-recall.gold.264-1.a"]},
+            {"weight": 0.05, "keys": ["subfield-cardinality.gold.264-1.a"]},
         ],
     },
     "245.c": {
@@ -105,7 +106,7 @@ WEIGHTS = {
             {"weight": 0.01, "keys": ["exact-match.gold.100/700.ind2"]},
             {"weight": 0.01, "keys": ["exact-match.gold.110/710.ind2"]},
             {"weight": 0.01, "keys": ["exact-match.gold.245.ind1"]},
-            {"weight": 0.01, "keys": ["exact-match.gold.264.ind2"]}
+            {"weight": 0.01, "keys": ["exact-match.gold.264-1.ind2"]}
         ],
     }
 }
