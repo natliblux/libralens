@@ -2,6 +2,7 @@ import argparse
 import sys
 from .libralens import LibraLens
 from .run import load_runs
+from . import __version__
 
 def add_run_arguments(parser):
 
@@ -41,9 +42,11 @@ def run(args):
 def main():
 
     parser = argparse.ArgumentParser(description="LibraLens CLI")
+    parser.add_argument("--version", action="version", version=f"LibraLens {__version__}")
     subparsers = parser.add_subparsers(dest="command")
 
     run_parser = subparsers.add_parser("run", help="run evaluation methods on MARC records", prog="libralens")
+    run_parser.add_argument("--version", action="version", version=f"LibraLens {__version__}")
     add_run_arguments(run_parser)
 
     rating_parser = subparsers.add_parser("rate", help="open an existing rating session")
@@ -57,7 +60,7 @@ def main():
     # Show run arguments in top-level help
     parser.format_help = run_parser.format_help
 
-    if len(sys.argv) > 1 and sys.argv[1] not in ("run", "rate", "aggregate", "-h", "--help"):
+    if len(sys.argv) > 1 and sys.argv[1] not in ("run", "rate", "aggregate", "-h", "--help", "--version"):
         args = parser.parse_args(["run"] + sys.argv[1:])
     else:
         args = parser.parse_args()

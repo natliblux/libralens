@@ -7,6 +7,7 @@ from .record import Record
 from .constants import HUMAN_RATINGS, HUMAN_DOCUMENT_RATINGS, FIELD_GROUPS, GROUPED_FIELDS, FIELDS_264
 from .enums import InputFormat
 from .matching import create_subfield_mapping
+from . import __version__
 
 class RatingSession:
 
@@ -293,6 +294,7 @@ class RatingSession:
 
         result["runs"][human_run["id"]] = {
             "method": human_run["method"],
+            "version": __version__,
             "score": score,
             "rating": HUMAN_DOCUMENT_RATINGS[rating["rating"]],
             "references": {

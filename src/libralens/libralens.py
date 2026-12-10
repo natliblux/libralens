@@ -11,6 +11,7 @@ from .loader import load_documents
 from .plot import create_results_plot
 from .rating import RatingSession
 from .llm import LLM
+from . import __version__
 
 class LibraLens:
 
@@ -87,7 +88,11 @@ class LibraLens:
             method_results = method.run(docs=self.documents, fields=run.fields, llm=self.llm, verbose=self.verbose, desc=f"{run.id:<{run_width}}")
 
             for i, result in enumerate(method_results):
-                self.results[i]["runs"][run.id] = {"method": run.method, **result}
+                self.results[i]["runs"][run.id] = {
+                    "method": run.method,
+                    "version": __version__,
+                    **result
+                }
 
         if self.output:
             self._merge_previous_results()
