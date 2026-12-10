@@ -8,8 +8,8 @@
 
 LibraLens is a Python library for evaluating the quality of MARC 21 records. It supports records in XML and text formats, which are primarily evaluated against **gold** and **platinum** reference records:
 
-* **Gold** represents a record based on experienced human-level cataloging.
-* **Platinum** represents a maximized record version exceeding general cataloging expectations.
+* **Gold** represents a record produced according to expert human cataloging practices.
+* **Platinum** represents a maximized record version exceeding standard cataloging expectations.
 
 LibraLens provides a flexible evaluation framework combining rule-based, LLM-based, and human-driven evaluation methods. Evaluation runs can be configured to target specific MARC fields, and their results can be combined through customizable aggregation functions to assess overall dataset quality.
 
@@ -23,6 +23,7 @@ LibraLens provides a flexible evaluation framework combining rule-based, LLM-bas
   - [Fields](#fields)
   - [Grouping](#grouping)
   - [Mapping](#mapping)
+  - [Differentiation](#differentiation)
   - [Runs](#runs)
 - [Usage](#usage)
   - [Run Methods](#run-methods)
@@ -55,7 +56,7 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-Install LibraLens from the project directory, required Python dependencies are installed automatically:
+Install LibraLens from the project directory. Required Python dependencies are installed automatically:
 
 ```bash
 pip install .
@@ -94,7 +95,7 @@ LibraLens provides various evaluation methods that produce normalized scores bet
 
 ### Fields
 
-LibraLens supports a defined set of MARC fields, subfields, and indicators, listed [here](#marc-scope). Complete fields are selected by their MARC tag (e.g. `245`), while individual subfields are selected using dot notation (e.g. `700.a`). For controlfield `008`, positions `00-05` and `35-37` are treated as virtual subfields. Indicators are handled similarly (`ind1` and `ind2`). Both can be selected using dot notation (e.g. `008.35-37`, `245.ind1`). Selecting a complete field includes all its supported subfields and indicators. For **grouped** fields, selecting a subfield also includes the corresponding subfield across the group (e.g. `700.a` also selects `100.a`).
+LibraLens supports a defined set of MARC fields, subfields, and indicators, listed [here](#marc-scope). Complete fields are selected by their MARC tag (e.g. `245`), while individual subfields are selected using dot notation (e.g. `245.a`). For controlfield `008`, positions `00-05`, `07-10` and `35-37` are treated as virtual subfields, as are the indicators (`ind1` and `ind2`). Both can be selected using dot notation (e.g. `008.35-37`, `245.ind1`). Selecting a complete field includes all its supported subfields and indicators. For **grouped** fields, selecting a subfield also includes the corresponding subfield across the group (e.g. `700.a` also selects `100.a`). For [differentiated](#differentiation) fields, field selection continues to use the original MARC tag (e.g. `264.b` rather than `264-1.b`).
 
 ### Grouping
 
@@ -120,9 +121,14 @@ Mappings:
 
 Mapping allows evaluation methods to compare corresponding occurrences regardless of their order or, for grouped fields, their MARC tags, while accounting for unmatched occurrences.
 
-#### Field 264
+### Differentiation
 
-Occurrences of field `264` are differentiated according to their second indicator during evaluation:
+While grouping combines different MARC tags into a common evaluation
+category, differentiation separates occurrences of the same MARC tag
+based on their function.
+
+LibraLens differentiates occurrences of field `264` according to
+their second indicator:
 
 | Evaluation tag | Function |
 |---|---|
@@ -132,7 +138,9 @@ Occurrences of field `264` are differentiated according to their second indicato
 | `264-3` | Manufacture |
 | `264-4` | Copyright notice date |
 
-For corresponding mapped occurrences, the second indicator is resolved using the first valid indicator in the following priority order: **platinum > gold > eval**. If no valid indicator is available, the original tag `264` is retained. Differentiation is performed on internal evaluation copies after mapping. These tags are used in evaluation results and [aggregation](#aggregate), while field selection, exported MARC records, and the human-rating interface continue to use the original `264` tag.
+Differentiation is performed after mapping, where applicable, to ensure that corresponding occurrences across records are assigned the same evaluation tag. The second indicator is resolved using the first valid indicator in the following priority order: **platinum > gold > eval**. If no valid indicator is available, the original tag `264` is retained.
+
+Differentiation only affects the tags of internal evaluation copies, the original indicator values and subfield contents remain unchanged. It is reflected in evaluation [results](#results) and [aggregation](#aggregate). Field selection, exported MARC records, and the [human-rating](#method-human-rating) interface continue to use the original MARC tag.
 
 ### Runs
 
@@ -147,10 +155,10 @@ Using the CLI:
 
 ```bash
 # Global selection
-libralens --eval records.xml --gold records.xml --methods edit-distance exact-match --fields 245 100.a
+libralens --eval eval.xml --gold gold.xml --methods edit-distance exact-match --fields 245 100.a
 
-# Targeted runs defined in JSON
-libralens --eval records.xml --gold records.xml --runs runs.json
+# Targeted runs defined in JSON file
+libralens --eval eval.xml --gold gold.xml --runs runs.json
 ```
 
 Using Python:
@@ -159,10 +167,10 @@ Using Python:
 from libralens import LibraLens, Run
 
 # Global selection
-LibraLens(eval="records.xml", gold="records.xml", methods=["edit-distance", "exact-match"], fields=["245", "100.a"])
+LibraLens(eval="eval.xml", gold="gold.xml", methods=["edit-distance", "exact-match"], fields=["245", "100.a"])
 
 # Targeted runs
-LibraLens(eval="records.xml", gold="records.xml", runs=[
+LibraLens(eval="eval.xml", gold="gold.xml", runs=[
     Run(id="titles", method="edit-distance", fields=["245"]),
     Run(id="authors", method="exact-match", fields=["100.a"])
 ])
@@ -175,17 +183,17 @@ LibraLens can be used through the command-line interface (CLI) or as a Python li
 - **Run** evaluation methods to produce document-level results.
 - **Aggregate** the resulting scores into custom dataset-level quality metrics.
 
-The main commands are:
+The LibraLens commands are:
 
 | Action | CLI | Python |
 |---|---|---|
 | Run evaluation methods | `libralens run` (or simply `libralens`) | `LibraLens.run()` |
 | Aggregate scores | `libralens aggregate` | `LibraLens.aggregate()` |
-| Resume human rating | `libralens rate` | `LibraLens.rate()` |
+| Resume human-rating | `libralens rate` | `LibraLens.rate()` |
 
 ### Run Methods
 
-At minimum, LibraLens requires **eval** records. Additional document components, such as gold/platinum reference records, source PDFs, or plain text, enable methods that depend on them. See [Evaluation Methods](#evaluation-methods) for each method's requirements. If no methods are specified, LibraLens automatically selects those whose requirements are satisfied by the provided components.
+At minimum, LibraLens requires **eval** record(s). Additional document components, such as gold/platinum reference records, source PDF, or plain text, enable methods that depend on them. See the [methods](#evaluation-methods) table for each method's requirements. If no methods are specified, LibraLens automatically selects those whose requirements are satisfied by the provided components.
 
 All CLI options for `run`:
 
@@ -236,17 +244,19 @@ For more targeted evaluations, configure individual [runs](#runs) (use `runs` pa
 
 When a run includes the `human-rating` method, ratings are collected through a **web-based interface** rather than calculated automatically. To reopen the interface and continue rating:
 
+CLI:
 ```bash
 libralens rate output/
 ```
 
+Python:
 ```python
 LibraLens.rate("output/")
 ```
 
 #### Results
 
-When an output directory is provided, LibraLens writes `results.json` with detailed evaluation results and unweighted scores. Each document has an overall score calculated as the mean of its applicable run scores. Each run stores its `method`, `score`, standardized `references` scores (explained under [Aggregate](#aggregate)), and an `info` dictionary containing method-specific diagnostics.
+When an output directory is provided, LibraLens writes `results.json` with detailed evaluation results and unweighted scores. Each document has an overall score calculated as the mean of its applicable run scores. Each run stores its `method`, `score`, standardized `references` scores (explained under [Aggregate](#aggregate)), and an `info` dictionary containing method-specific diagnostics. Field-level scores may use [grouped](#grouping) or [differentiated](#differentiation) evaluation tags, such as `100/700` or `264-1`.
 
 ```json
 [
@@ -265,13 +275,11 @@ When an output directory is provided, LibraLens writes `results.json` with detai
 ]
 ```
 
-Scores range from `0.0` to `1.0` (higher is better), or may be `None` when not applicable. Document and run averages are also available in Python as `ll.document_scores` and `ll.run_scores`.
+Scores range from `0.0` to `1.0` (higher is better), or may be `None` (`null` in JSON) when not applicable. Document and run averages are also available in Python as `ll.document_scores` and `ll.run_scores`.
 
 ### Aggregate
 
-While `info` is method-specific, the `references` structure in `results.json` exposes scores in a standardized hierarchy for each applicable reference: `gold`, `platinum`, or `none`. Scores can be available at the **run**, **field/group**, and **subfield/indicator** levels. Methods that do not compare against reference records store their scores under `none`.
-
-Aggregation uses these standardized scores to calculate custom dataset-level quality metrics.
+While `info` is method-specific, the `references` structure in `results.json` exposes scores in a standardized hierarchy for each applicable reference: `gold`, `platinum`, or `none`. Scores can be available at the **run**, **field/group**, and **subfield/indicator** levels. Methods that do not compare against reference records store their scores under `none`. Aggregation uses these standardized scores to calculate custom dataset-level quality metrics.
 
 #### Scores
 
@@ -283,7 +291,7 @@ Running `aggregate` also generates `scores.json`, organizing the scores from `re
 
 Shorter keys represent higher levels, such as `titles`, `titles.gold`, or `titles.gold.245`. Each key in `scores.json` contains the available scores by document ID and their `average` across documents.
 
-For field `264`, scores are differentiated by the resolved second indicator (see [Field 264](#field-264)). For example:
+For [differentiated](#differentiation) fields, score keys use the corresponding evaluation tags rather than the original MARC tag. For example:
 
 - `edit-distance.gold.264-1.b`: similarity of publisher names
 - `edit-distance.gold.264-3.b`: similarity of manufacturer names
@@ -291,38 +299,41 @@ For field `264`, scores are differentiated by the resolved second indicator (see
 
 Only applicable scores are generated. The undifferentiated tag `264` serves as a fallback and does not represent an aggregate of the differentiated tags.
 
-To list the available keys and **the number of documents with a score for each key**, use:
+To list the available keys and the number of documents with a score for each key, execute in the CLI:
 
 ```bash
 libralens aggregate output/ --keys
 ```
 
+Python:
 ```python
 LibraLens.aggregate("output/", keys=True)
 ```
 
 #### Custom Function
 
-MARC record quality is not necessarily defined the same way by every institution. Some fields and subfields matter more than others, and different evaluation methods may be better suited for different types of information. Custom aggregation functions let you reflect these priorities when combining scores into quality metrics.
+MARC record quality is not necessarily defined the same way by every institution. Some fields and subfields matter more than others, and different evaluation methods may be better suited for different types of information. Custom aggregation functions let you reflect these priorities when combining scores into dataset quality metrics.
 
-Create a Python module under `libralens/aggregate/` with an `aggregate` function. It receives the flattened scores for **one document** and returns a dictionary of named metrics; unavailable scores are represented by `None`:
+Create a Python module under `libralens/aggregate/` with an `aggregate` function. It automatically receives the flattened scores for every document and returns a dictionary of named metrics.
+
+> **Caution:** Keys that do not contain a valid/applicable score for a particular document automatically resolve to `None`.
 
 ```python
 def aggregate(scores: dict) -> dict[str, float | None]:
     ...
 ```
 
-The included `dummy` module illustrates this approach by averaging all available scores without weighting them. Run an aggregation module by name:
+The included `dummy` module illustrates this approach by simply averaging all available flattened scores, regardless of their hierarchical level. A more advanced example function is made available with `bnl_onb_v1`. Run an aggregation module by name in the CLI:
 
 ```bash
 libralens aggregate output/ dummy
 ```
-
+Python:
 ```python
 scores = LibraLens.aggregate("output/", "dummy", verbose=True)
 ```
 
-LibraLens applies the function to each document, then averages each named metric across documents with available values to produce dataset-level metrics.
+LibraLens automatically applies the function to each document, then averages each named metric across documents with available values to produce dataset-level metrics.
 
 #### Human-Rating Comparison
 
@@ -332,7 +343,7 @@ Human ratings can serve as a benchmark for evaluating custom aggregation functio
 human_rating = json.load(open("output/scores.json"))["human-rating"]
 ```
 
-Next, the loss can be computed for document ids that are in both sets of scores:
+Next, the loss can be computed for every document ID that is available in both sets of scores:
 
 ```python
 ids = (scores.keys() & human_rating.keys()) - {"average"}
@@ -427,8 +438,8 @@ Some subfields are matched using multiple variants:
 - `100/700`: `.a` and `.b` are combined into a person name, with the following variants for ordering and punctuation: (`doe john`, `doe, john`, `john doe`, and `john, doe`).
 - `110/710`: corporate name that is a space-separated concatenation of `.a` and `.b`.
 - `245`: title (`.a`), subtitle (`.b`), and the additional title (`.d`) are matched separately.
-- `264`: places (`.a`), names (`.b`), and dates (`.c`) are matched separately, with scores differentiated by the resolved second indicator.
-- `490.a`: is matched separately.
+- `264`: places (`.a`), names (`.b`), and dates (`.c`) are matched separately, with scores [differentiated](#differentiation) by the resolved second indicator.
+- `490.a`: matched individually.
 
 A value counts as matched (`1.0`) if any variant appears at least once in the plain text and is considered unmatched (`0.0`) otherwise. Example:
 
@@ -514,11 +525,11 @@ The overall method score is the arithmetic mean of the applicable directional sc
 
 | Field | Subfields |
 |---|---|
-| `100` | `.a`, `.b` |
-| `110` | `.a`, `.b` |
+| `100` | `.a` `.b` |
+| `110` | `.a` `.b` |
 | `245` | `.c` |
-| `700` | `.a`, `.b` |
-| `710` | `.a`, `.b` |
+| `700` | `.a` `.b` |
+| `710` | `.a` `.b` |
 
 [↑ Back to all evaluation methods](#evaluation-methods)
 
@@ -735,7 +746,7 @@ score = (1.0 + 0.0 + 0.0) / 3 = 0.333
 
 For `.d`, Alice and Bob each score `1.0` (`0 vs 0`), while unmatched Charlie is ignored because it has no `.d`. If neither record has occurrences of a selected field, its cardinality is considered correct.
 
-For `264`, cardinality is evaluated independently for each resolved second indicator type (see [Field 264](#field-264)). Each applicable indicator type and selected subfield contributes equally to the overall reference score. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
+For `264`, cardinality is evaluated independently for each resolved second indicator type (see [Differentiation](#differentiation)). Each applicable indicator type and selected subfield contributes equally to the overall reference score. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
 
 **Requires:** gold or platinum
 
@@ -759,9 +770,9 @@ For `264`, cardinality is evaluated independently for each resolved second indic
 
 ### Method: Subfield Presence
 
-`subfield-presence` checks whether a subfield, that is present in a gold or platinum reference record, is also present in the eval record. It measures **presence, not the cardinality or the content of the values**.
+`subfield-presence` checks whether a subfield that is present in a gold or platinum reference record is also present in the eval record. It measures **presence, not the cardinality or the content of the values**.
 
-For each applicable comparison, the score equals `0.0` if the reference subfield is present but is is missing in the eval record. In all other cases the score equals `1.0`. Example:
+For each applicable comparison, the score equals `0.0` if the reference subfield is present but is missing in the eval record. In all other cases the score equals `1.0`. Example:
 
 ```json
 {
@@ -773,7 +784,7 @@ For each applicable comparison, the score equals `0.0` if the reference subfield
 }
 ```
 
-Since person (`100/700`) and corporate (`110/710`) fields are treated as groups, corresponding subfields can be found across either tag within a group. For `264`, presence is evaluated independently for each resolved second indicator type (see [Field 264](#field-264)). For example, the presence of a publisher does not compensate for a missing manufacturer. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
+Since person (`100/700`) and corporate (`110/710`) fields are treated as groups, corresponding subfields can be found across either tag within a group. For `264`, presence is evaluated independently for each resolved second indicator type (see [Differentiation](#differentiation)). For example, the presence of a publisher does not compensate for a missing manufacturer. If neither record contains any `264` occurrences, the undifferentiated tag `264` is used.
 
 Extra subfields in eval are not penalized. The method score is the mean of applicable presence comparisons.
 
@@ -895,7 +906,7 @@ PDF and plain text files use the same base filename as the corresponding record.
 
 > **Caution:** Record order must be consistent across corresponding eval, gold and platinum files. LibraLens does not verify that records at the same position represent the same bibliographic document. Incorrect ordering could therefore cause records to be evaluated against the wrong gold or platinum reference.
 
-For a multi-record `.xml` file, the corresponding pdf files and plain texts are provided through a directory with the same base filename:
+For a multi-record `.xml` file, the corresponding PDF files and plain texts are provided through a directory with the same base filename:
 
 ```
 eval/
@@ -913,11 +924,11 @@ text/
         00.txt
         01.pdf
 ```
-The numbered pdf and plain text files correspond to the records by their order within the `.xml` file, starting at `0`. Leading zeros are optional and do not affect matching. The number of files must match the number of records.
+The numbered PDF and plain text files correspond to the records by their order within the `.xml` file, starting at `0`. Leading zeros are optional and do not affect matching. The number of files must match the number of records.
 
 ### LLM Configuration
 
-Some evaluation methods require access to an LLM. LibraLens supports endpoints exposing an OpenAI-compatible Chat Completions API. The connection is configured using three environment variables:
+Some evaluation methods require access to an LLM. LibraLens supports endpoints exposing an OpenAI-compatible Chat Completions API. The connection is configured using five environment variables:
 
 | Variable | Required | Description |
 |---|---|---|
@@ -942,7 +953,7 @@ Rate limiting spaces requests over time to avoid exceeding provider limits. When
 
 ### MARC Scope
 
-Aggregating all methods, LibraLens currently supports the following MARC 21 fields, subfields and indicators:
+Considering all evaluation methods, LibraLens currently supports the following MARC 21 fields, subfields and indicators:
 
 
 | Field | Subfield(s) | Supported methods |
@@ -976,4 +987,4 @@ Aggregating all methods, LibraLens currently supports the following MARC 21 fiel
 | `490` | `.a` | [`text-match`](#method-text-match) [`semantic-recall`](#method-semantic-recall) [`common-substring`](#methods-fuzzy-comparisons) [`edit-distance`](#methods-fuzzy-comparisons) [`subfield-cardinality`](#method-subfield-cardinality) [`subfield-presence`](#method-subfield-presence) [`human-rating`](#method-human-rating) |
 
 
-This set also defines which data is written to disk when using the `--output` option.
+This table also defines which data is written to disk when using the `--output` option.
