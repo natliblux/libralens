@@ -6,7 +6,7 @@
   <img src="assets/logo.png" alt="LibraLens logo" width="400">
 </p>
 
-LibraLens is a Python library for evaluating the quality of MARC 21 records. It supports records in XML and text formats, which are primarily evaluated against **gold** and **platinum** reference records:
+LibraLens is a Python-based framework for evaluating the quality of MARC 21 records. It supports records in XML and text formats, which are primarily evaluated against **gold** and **platinum** reference records:
 
 * **Gold** represents a record produced according to expert human cataloging practices.
 * **Platinum** represents a maximized record version exceeding standard cataloging expectations.
