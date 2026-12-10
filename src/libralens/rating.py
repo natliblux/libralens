@@ -45,10 +45,15 @@ class RatingSession:
     def build_rows(self, document: Document) -> list[dict]:
 
         selected = self._get_selected_fields()
+        has_reference = document.gold is not None or document.platinum is not None
+
         rows = self._align_eval_fields(document)
         self._align_reference_fields(document, rows)
-        self._add_missing_fields(rows, selected)
-        return self._prepare_rows(rows, selected)
+
+        if not has_reference:
+            self._add_missing_fields(rows, selected)
+
+        return self._prepare_rows(rows, selected, has_reference)
 
     def save_document(self, document_id: int, rating: dict) -> bool:
 
@@ -437,7 +442,7 @@ class RatingSession:
                 "placeholder": code
             })
 
-    def _prepare_rows(self, rows: list[dict], selected: dict) -> list[dict]:
+    def _prepare_rows(self, rows: list[dict], selected: dict, has_reference: bool) -> list[dict]:
 
         selected_tags = set(selected)
 
@@ -469,7 +474,7 @@ class RatingSession:
                 "eval": row["eval"]["id"] if row["eval"] is not None else None,
                 "gold": row["gold"]["id"] if row["gold"] is not None else None,
                 "platinum": row["platinum"]["id"] if row["platinum"] is not None else None,
-                "subfields": self._prepare_subfield_rows(row, selected)
+                "subfields": self._prepare_subfield_rows(row, selected, has_reference)
             }
             for row in rows
         ]
@@ -564,12 +569,14 @@ class RatingSession:
 
         return rows
 
-    def _prepare_subfield_rows(self, field_row: dict, selected: dict) -> list[dict]:
+    def _prepare_subfield_rows(self, field_row: dict, selected: dict, has_reference: bool) -> list[dict]:
 
         selected_codes = set().union(*(selected.get(tag, []) for tag in field_row["tag"].split("/")))
 
         rows = self._align_subfields(field_row)
-        self._add_missing_subfields(rows, selected_codes)
+
+        if not has_reference:
+            self._add_missing_subfields(rows, selected_codes)
 
         for row in rows:
             subfield = row["eval"] or row["gold"] or row["platinum"]

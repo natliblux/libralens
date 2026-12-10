@@ -829,7 +829,7 @@ Ratings are provided at three levels:
 - **Field:** assessment of each selected field occurrence
 - **Subfield:** assessment of each selected subfield occurrence
 
-All applicable ratings are required to complete a document. Ratings are converted into scores:
+Without reference records, all selected fields and subfields are ratable, including those absent from the eval record. When a gold or platinum reference is available, only selected field and subfield occurrences present in at least one of the record versions (eval, gold, or platinum) are ratable. All applicable ratings are required to complete a document. Ratings are converted into scores:
 
 | Rating | Score |
 |---|---|
